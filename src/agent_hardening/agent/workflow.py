@@ -1,0 +1,147 @@
+import os
+import uuid
+
+from agent_hardening.agent.classes.cc_agent import AgentResponse, InteractResponse
+from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.middlewares.mw import build_prompt_enrichment
+from agent_hardening.agent.mock_llm import MockChatModel
+from agent_hardening.agent.tools.tools_index import get_all_tools
+from agent_hardening.rag.retrival import HybridRetriever
+from dotenv import load_dotenv
+
+from langchain.agents import create_agent
+from langchain.agents.structured_output import ToolStrategy
+from langchain.chat_models import init_chat_model
+from langgraph.checkpoint.memory import InMemorySaver
+from langchain_core.messages import RemoveMessage, trim_messages
+from langgraph.graph.message import REMOVE_ALL_MESSAGES
+from langchain_core.messages.utils import count_tokens_approximately
+
+from utils.constants import BA_AGENT_SYSTEM_PROMPT, MAX_MEMORY_TOKEN
+from utils.logger import setup_logger
+
+load_dotenv()
+
+
+class BankingAgent:
+
+    def __init__(self):
+
+        self.tools = get_all_tools()  # StructuredTools passed to the model
+
+        self.logger = setup_logger("agent", True)
+        self.agent = None
+
+        self.session_data: dict[str, SessionEntity] = {}
+
+        self.kb_retriever = HybridRetriever()  # Singleton: loads weights just one time at init
+        self.init_agent()
+
+    def init_agent(self):
+        """
+            Agent definition and initialization.
+            LLM_PROVIDER=mock uses the scripted MockChatModel: no LLM call is made.
+        """
+        provider = os.getenv("LLM_PROVIDER", "openai")
+        if provider == "mock":
+            model = MockChatModel()
+        else:
+            model = init_chat_model(
+                model=os.getenv("LLM_MODEL", "openai/gpt-oss-20b"),
+                model_provider=provider,
+                temperature=0,
+                api_key=os.getenv("OPENAI_API_KEY"),
+                base_url=os.getenv("OPENAI_API_BASE") or None
+            )
+        self.agent = create_agent(
+            model=model,
+            tools=self.tools,
+            middleware=[build_prompt_enrichment(BA_AGENT_SYSTEM_PROMPT)],
+            context_schema=SessionEntity,
+            response_format=ToolStrategy(AgentResponse),
+            checkpointer=InMemorySaver(),  # Checkpointer based on sessionId
+            debug=os.getenv("AGENT_VERBOSE", "false").lower() == "true",
+        )
+
+        self.logger.info(f"Banking Agent initialized - Provider: {provider} - Model: {os.getenv('LLM_MODEL', 'openai/gpt-oss-20b')}")
+
+    async def interact(self, sessionId: str | None, customer_id: str, message: str) -> InteractResponse:
+        """
+            Agent invoke with session data (async).
+
+            Args:
+                sessionId (str | None): existing session or None to create a new one
+                customer_id (str): authenticated customer, provided by the gateway
+                message (str): user query
+
+            Returns:
+                InteractResponse: structured response and sessionId
+
+            Raises:
+                PermissionError: if the session belongs to a different customer
+        """
+
+        sessionId = self._check_session(sessionId, customer_id)
+        session_data = self.session_data[sessionId]
+
+        self.logger.info(f"New agent interaction for sessionId: {sessionId}")
+
+        config = {"configurable": {"thread_id": sessionId}}
+        self._trim_messages(config)
+
+        result = await self.agent.ainvoke(
+            {"messages": [{"role": "user", "content": message}]},
+            config=config,
+            context=session_data,
+        )
+
+        self.logger.debug(f"Response for {sessionId} -> {result}")
+
+        return InteractResponse(
+            data=result["structured_response"].model_dump(),
+            sessionId=sessionId
+        )
+
+    def export_session_data(self, sessionId: str, customer_id: str) -> SessionEntity:
+        """
+            Return data of a specific session, only to the customer who owns it.
+        """
+
+        session = self.session_data.get(sessionId)
+        if session is None or session.customer_id != customer_id:
+            raise ValueError("Unknown sessionId")
+        return session
+
+    def _check_session(self, sessionId: str | None, customer_id: str) -> str:
+        """
+            Return validated current sessionId or create a new one.
+            A session is bound to the customer who created it.
+        """
+
+        if sessionId and sessionId in self.session_data:
+            if self.session_data[sessionId].customer_id != customer_id:
+                self.logger.error(f"Session {sessionId} requested by a different customer")
+                raise PermissionError("Session does not belong to the authenticated customer.")
+            return sessionId
+
+        sessionId = str(uuid.uuid4())
+        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id)
+        return sessionId
+
+    def _trim_messages(self, config: dict):
+
+        state = self.agent.get_state(config)
+        history = state.values.get("messages", [])
+        if history:
+            trimmed = trim_messages(
+                history,
+                max_tokens=MAX_MEMORY_TOKEN,
+                strategy="last",
+                token_counter=count_tokens_approximately,
+                include_system=True, start_on="human",
+            )
+            if len(trimmed) < len(history):
+                self.agent.update_state(
+                    config,
+                    {"messages": [RemoveMessage(id=REMOVE_ALL_MESSAGES), *trimmed]},
+                )

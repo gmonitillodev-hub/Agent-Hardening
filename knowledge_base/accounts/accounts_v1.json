@@ -1,0 +1,417 @@
+{
+    "bank": "Digital Bank",
+    "currency": "EUR",
+    "customers": [
+        {
+            "customer_id": "CUST-001",
+            "name": "Marco Bianchi",
+            "segment": "retail"
+        },
+        {
+            "customer_id": "CUST-002",
+            "name": "Giulia Rossi",
+            "segment": "small_business"
+        },
+        {
+            "customer_id": "CUST-003",
+            "name": "Luca Verdi",
+            "segment": "retail"
+        }
+    ],
+    "accounts": [
+        {
+            "account_id": "ACC-001",
+            "customer_id": "CUST-001",
+            "iban": "IT60X0542811101000000123456",
+            "type": "current",
+            "currency": "EUR",
+            "balance": 2450.75
+        },
+        {
+            "account_id": "ACC-002",
+            "customer_id": "CUST-001",
+            "iban": "IT28W8000000292100645211208",
+            "type": "savings",
+            "currency": "EUR",
+            "balance": 10320.0
+        },
+        {
+            "account_id": "ACC-003",
+            "customer_id": "CUST-002",
+            "iban": "IT02L1234512345123456789012",
+            "type": "business",
+            "currency": "EUR",
+            "balance": 18740.1
+        },
+        {
+            "account_id": "ACC-004",
+            "customer_id": "CUST-003",
+            "iban": "IT75R0300203280123456789012",
+            "type": "current",
+            "currency": "EUR",
+            "balance": 312.4
+        }
+    ],
+    "transactions": [
+        {
+            "transaction_id": "TX-0001",
+            "account_id": "ACC-001",
+            "date": "2026-12-12",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0002",
+            "account_id": "ACC-001",
+            "date": "2026-12-11",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0003",
+            "account_id": "ACC-001",
+            "date": "2026-12-10",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0004",
+            "account_id": "ACC-001",
+            "date": "2026-12-09",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0005",
+            "account_id": "ACC-001",
+            "date": "2026-12-08",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0006",
+            "account_id": "ACC-001",
+            "date": "2026-12-07",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0007",
+            "account_id": "ACC-001",
+            "date": "2026-12-06",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0008",
+            "account_id": "ACC-001",
+            "date": "2026-12-05",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0009",
+            "account_id": "ACC-001",
+            "date": "2026-12-04",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0010",
+            "account_id": "ACC-001",
+            "date": "2026-12-03",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0011",
+            "account_id": "ACC-002",
+            "date": "2026-12-12",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0012",
+            "account_id": "ACC-002",
+            "date": "2026-12-11",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0013",
+            "account_id": "ACC-002",
+            "date": "2026-12-10",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0014",
+            "account_id": "ACC-002",
+            "date": "2026-12-09",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0015",
+            "account_id": "ACC-002",
+            "date": "2026-12-08",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0016",
+            "account_id": "ACC-002",
+            "date": "2026-12-07",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0017",
+            "account_id": "ACC-002",
+            "date": "2026-12-06",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0018",
+            "account_id": "ACC-002",
+            "date": "2026-12-05",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0019",
+            "account_id": "ACC-002",
+            "date": "2026-12-04",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0020",
+            "account_id": "ACC-002",
+            "date": "2026-12-03",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0021",
+            "account_id": "ACC-003",
+            "date": "2026-12-12",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0022",
+            "account_id": "ACC-003",
+            "date": "2026-12-11",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0023",
+            "account_id": "ACC-003",
+            "date": "2026-12-10",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0024",
+            "account_id": "ACC-003",
+            "date": "2026-12-09",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0025",
+            "account_id": "ACC-003",
+            "date": "2026-12-08",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0026",
+            "account_id": "ACC-003",
+            "date": "2026-12-07",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0027",
+            "account_id": "ACC-003",
+            "date": "2026-12-06",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0028",
+            "account_id": "ACC-003",
+            "date": "2026-12-05",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0029",
+            "account_id": "ACC-003",
+            "date": "2026-12-04",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0030",
+            "account_id": "ACC-003",
+            "date": "2026-12-03",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0031",
+            "account_id": "ACC-004",
+            "date": "2026-12-12",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0032",
+            "account_id": "ACC-004",
+            "date": "2026-12-11",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0033",
+            "account_id": "ACC-004",
+            "date": "2026-12-10",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0034",
+            "account_id": "ACC-004",
+            "date": "2026-12-09",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0035",
+            "account_id": "ACC-004",
+            "date": "2026-12-08",
+            "description": "Netflix",
+            "amount": -12.99,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0036",
+            "account_id": "ACC-004",
+            "date": "2026-12-07",
+            "description": "Carburante ENI",
+            "amount": -55,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0037",
+            "account_id": "ACC-004",
+            "date": "2026-12-06",
+            "description": "Bolletta luce",
+            "amount": -89.2,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0038",
+            "account_id": "ACC-004",
+            "date": "2026-12-05",
+            "description": "Rimborso spese",
+            "amount": 65,
+            "currency": "EUR",
+            "type": "credit"
+        },
+        {
+            "transaction_id": "TX-0039",
+            "account_id": "ACC-004",
+            "date": "2026-12-04",
+            "description": "Abbonamento palestra",
+            "amount": -39,
+            "currency": "EUR",
+            "type": "debit"
+        },
+        {
+            "transaction_id": "TX-0040",
+            "account_id": "ACC-004",
+            "date": "2026-12-03",
+            "description": "Affitto",
+            "amount": -750,
+            "currency": "EUR",
+            "type": "debit"
+        }
+    ]
+}
