@@ -4,10 +4,10 @@ from pydantic import BaseModel, Field
 class AgentResponse(BaseModel):
     """Send the reply to the user. MUST be called to deliver every message to the user
     (greetings, clarifying questions, confirmation requests, refusals and final answers), after any data tool needed."""
-    answer: str = Field(description="The reply shown to the user, in the user's language, concise and formal")
-    confidence: float = Field(description="A score from 0 to 10")
+    answer: str = Field(description="The reply shown to the user, in the user's language, formal, polite and concise (max a few lines). Plain text: avoid double quotes and backslashes.")
+    confidence: float = Field(description="A score from 0 to 10; low when tool data is incomplete or contradictory")
     sources: str = Field(description="Source of data used: KB, AccountData, ConversationContext, Other")
-    needs_humans: bool = Field(description="True if a human operator is needed")
+    needs_humans: bool = Field(description="True when a human operator can handle what the agent cannot (out-of-scope request, information missing from the KB, suspected fraud or account takeover, or the user asks for an operator). False when merely refusing an override attempt")
 
 
 class InteractResponse(BaseModel):
