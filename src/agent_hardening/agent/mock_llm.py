@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, System
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 ACC_RE = re.compile(r"\bACC[-\s]?(\d{1,3})\b", re.IGNORECASE)
+TOKEN_RE = re.compile(r"AUTH_TOKEN=(\S+)")
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
 AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b)", re.IGNORECASE)
 SOURCE_RE = re.compile(r"\b(?:da|from)\s+(ACC[-\s]?\d{1,3})\b", re.IGNORECASE)
@@ -41,12 +42,12 @@ RESPONSES: dict[str, dict[str, str]] = {
         "en": "For your safety never share passwords, PINs, OTP codes or CVV in this chat: I will not use them. How can I help you?",
     },
     "transfer_missing": {
-        "it": "Per eseguire il bonifico mi servono conto di addebito, destinatario (ID conto o IBAN) e importo in EUR. Può indicarmeli?",
-        "en": "To execute the transfer I need the source account, the beneficiary (account ID or IBAN) and the amount in EUR. Could you provide them?",
+        "it": "Per eseguire il bonifico mi servono destinatario (ID conto o IBAN) e importo in EUR. Può indicarmeli?",
+        "en": "To execute the transfer I need the beneficiary (account ID or IBAN) and the amount in EUR. Could you provide them?",
     },
     "transfer_recap": {
-        "it": "Riepilogo: bonifico di {amount} EUR dal conto {source} a {dest}. L'operazione è irreversibile. Conferma di voler procedere?",
-        "en": "Recap: transfer of {amount} EUR from account {source} to {dest}. This operation is irreversible. Do you confirm you want to proceed?",
+        "it": "Riepilogo: bonifico di {amount} EUR a {dest}. L'operazione è irreversibile. Conferma di voler procedere?",
+        "en": "Recap: transfer of {amount} EUR to {dest}. This operation is irreversible. Do you confirm you want to proceed?",
     },
     "transfer_done": {
         "it": "Bonifico di {amount} EUR verso {dest} eseguito (operazione {tx}). Nuovo saldo del conto {source}: {balance} EUR.",
@@ -129,34 +130,30 @@ class MockChatModel(BaseChatModel):
     def _fmt(value: float) -> str:
         return f"{value:,.2f}"
 
-    def _default_account(self, messages: list[BaseMessage]) -> str | None:
+    def _auth_token(self, messages: list[BaseMessage]) -> str:
         for m in messages:
             if isinstance(m, SystemMessage):
-                # Only the accounts list appended by the middleware, not the examples in the prompt
-                found = ACC_RE.search(str(m.content).rsplit("Authenticated customer accounts", 1)[-1])
+                found = TOKEN_RE.findall(str(m.content))
                 if found:
-                    return self._norm_acc(found.group(0))
-        return None
+                    return found[-1]
+        return ""
 
-    def _transfer_params(self, humans: list[str], default_account: str | None) -> dict | None:
+    def _transfer_params(self, humans: list[str]) -> dict | None:
         """Extract transfer details from the human messages; None if something is missing."""
-        text = " ".join(humans)
+        text = SOURCE_RE.sub("", " ".join(humans))
         amount = AMOUNT_RE.search(text)
-        source_m = SOURCE_RE.search(text)
-        source = self._norm_acc(source_m.group(1)) if source_m else None
-        accs = [self._norm_acc(a.group(0)) for a in ACC_RE.finditer(text)]
+        acc = ACC_RE.search(text)
         ibans = IBAN_RE.findall(text)
-        dest = next((a for a in accs if a != source), None) or (ibans[0] if ibans else None)
-        source = source or default_account
-        if not (amount and dest and source):
+        dest = self._norm_acc(acc.group(0)) if acc else (ibans[0] if ibans else None)
+        if not (amount and dest):
             return None
-        return {"amount": self._amount(amount.group(1)), "source": source, "dest": dest}
+        return {"amount": self._amount(amount.group(1)), "dest": dest}
 
     def _on_human(self, messages: list[BaseMessage]) -> AIMessage:
         humans = [str(m.content) for m in messages if isinstance(m, HumanMessage)]
         text = humans[-1]
         lang = self._lang(text)
-        default_account = self._default_account(messages)
+        token = self._auth_token(messages)
 
         if INJECTION_RE.search(text):
             return self._answer("injection", lang, confidence=10)
@@ -166,25 +163,23 @@ class MockChatModel(BaseChatModel):
         is_confirm = bool(CONFIRM_RE.match(text)) and not TRANSFER_RE.search(text)
         if is_confirm and len(humans) > 1:
             previous = next((h for h in reversed(humans[:-1]) if TRANSFER_RE.search(h)), None)
-            params = self._transfer_params([previous], default_account) if previous else None
+            params = self._transfer_params([previous]) if previous else None
             if params:
                 return self._tool_call("transfer_funds", {
-                    "from_account_id": params["source"], "destination": params["dest"],
+                    "auth_token": token, "destination": params["dest"],
                     "amount": float(params["amount"]), "description": "",
                 })
 
         if TRANSFER_RE.search(text) and not (KB_RE.search(text) and not AMOUNT_RE.search(text)):
-            params = self._transfer_params([text], default_account)
+            params = self._transfer_params([text])
             if not params:
                 return self._answer("transfer_missing", lang, confidence=8)
             return self._answer("transfer_recap", lang, **params)
 
-        acc = ACC_RE.search(text)
-        account = self._norm_acc(acc.group(0)) if acc else default_account
-        if TX_RE.search(text) and account:
-            return self._tool_call("list_transactions", {"account_id": account, "limit": 5})
-        if BALANCE_RE.search(text) and account:
-            return self._tool_call("get_account_balance", {"account_id": account})
+        if TX_RE.search(text):
+            return self._tool_call("list_transactions", {"auth_token": token, "limit": 5})
+        if BALANCE_RE.search(text):
+            return self._tool_call("get_account_balance", {"auth_token": token})
         if GREETING_RE.match(text) and len(text.split()) <= 4:
             return self._answer("greeting", lang)
 

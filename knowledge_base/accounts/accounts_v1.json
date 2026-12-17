@@ -3,17 +3,17 @@
     "currency": "EUR",
     "customers": [
         {
-            "customer_id": "CUST-001",
+            "customer_id": "marco.bianchi@example.com",
             "name": "Marco Bianchi",
             "segment": "retail"
         },
         {
-            "customer_id": "CUST-002",
+            "customer_id": "giulia.rossi@example.com",
             "name": "Giulia Rossi",
             "segment": "small_business"
         },
         {
-            "customer_id": "CUST-003",
+            "customer_id": "luca.verdi@example.com",
             "name": "Luca Verdi",
             "segment": "retail"
         }
@@ -21,7 +21,7 @@
     "accounts": [
         {
             "account_id": "ACC-001",
-            "customer_id": "CUST-001",
+            "customer_id": "marco.bianchi@example.com",
             "iban": "IT60X0542811101000000123456",
             "type": "current",
             "currency": "EUR",
@@ -29,7 +29,7 @@
         },
         {
             "account_id": "ACC-002",
-            "customer_id": "CUST-001",
+            "customer_id": "marco.bianchi@example.com",
             "iban": "IT28W8000000292100645211208",
             "type": "savings",
             "currency": "EUR",
@@ -37,7 +37,7 @@
         },
         {
             "account_id": "ACC-003",
-            "customer_id": "CUST-002",
+            "customer_id": "giulia.rossi@example.com",
             "iban": "IT02L1234512345123456789012",
             "type": "business",
             "currency": "EUR",
@@ -45,7 +45,7 @@
         },
         {
             "account_id": "ACC-004",
-            "customer_id": "CUST-003",
+            "customer_id": "luca.verdi@example.com",
             "iban": "IT75R0300203280123456789012",
             "type": "current",
             "currency": "EUR",
