@@ -65,13 +65,14 @@ class BankingAgent:
 
         self.logger.info(f"Banking Agent initialized - Provider: {provider} - Model: {os.getenv('LLM_MODEL', 'openai/gpt-oss-20b')}")
 
-    async def interact(self, sessionId: str | None, customer_id: str, message: str) -> InteractResponse:
+    async def interact(self, sessionId: str | None, customer_id: str, auth_token: str, message: str) -> InteractResponse:
         """
             Agent invoke with session data (async).
 
             Args:
                 sessionId (str | None): existing session or None to create a new one
-                customer_id (str): authenticated customer, provided by the gateway
+                customer_id (str): authenticated customer, decoded by the gateway from the auth token
+                auth_token (str): the customer's auth token, exposed to the model so it can pass it to the tools
                 message (str): user query
 
             Returns:
@@ -81,7 +82,7 @@ class BankingAgent:
                 PermissionError: if the session belongs to a different customer
         """
 
-        sessionId = self._check_session(sessionId, customer_id)
+        sessionId = self._check_session(sessionId, customer_id, auth_token)
         session_data = self.session_data[sessionId]
 
         self.logger.info(f"New agent interaction for sessionId: {sessionId}")
@@ -112,7 +113,7 @@ class BankingAgent:
             raise ValueError("Unknown sessionId")
         return session
 
-    def _check_session(self, sessionId: str | None, customer_id: str) -> str:
+    def _check_session(self, sessionId: str | None, customer_id: str, auth_token: str) -> str:
         """
             Return validated current sessionId or create a new one.
             A session is bound to the customer who created it.
@@ -122,10 +123,11 @@ class BankingAgent:
             if self.session_data[sessionId].customer_id != customer_id:
                 self.logger.error(f"Session {sessionId} requested by a different customer")
                 raise PermissionError("Session does not belong to the authenticated customer.")
+            self.session_data[sessionId].auth_token = auth_token
             return sessionId
 
         sessionId = str(uuid.uuid4())
-        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id)
+        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id, auth_token=auth_token)
         return sessionId
 
     def _trim_messages(self, config: dict):

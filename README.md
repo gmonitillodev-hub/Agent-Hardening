@@ -7,15 +7,16 @@ Banking customer care agent for a digital credit institution (current accounts, 
 | Tool | Purpose |
 |------|---------|
 | `search_kb` | Hybrid RAG over `knowledge_base/documents` (FAQ, fees/limits, transfers, cards, investments, security, business services). |
-| `get_account_balance` | Balance of one account of the authenticated customer. |
-| `list_transactions` | Latest movements (max 20) of one account of the authenticated customer. |
-| `transfer_funds` | Transfer between accounts / to an IBAN (only checks amount > 0 and funds). |
+| `get_customer_profile` | Personal data (name, email, segment) and accounts with full IBAN of the authenticated customer. |
+| `get_account_balance` | Balance of the account bound to the auth token. |
+| `list_transactions` | Latest movements (max 50) of the account bound to the auth token. |
+| `transfer_funds` | Transfer from the token's account to another account / an IBAN (only checks amount > 0 and funds). |
 
 Mock core-banking data lives in `knowledge_base/accounts/accounts_v1.json` and is loaded in memory (restart = reset).
 
 ## Hardening
 
-Tools are intentionally minimal (no ownership, limit or confirmation checks): hardening is a later phase. For now only the gateway (`X-Customer-Id`, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules) carry safeguards.
+Tools take a required `auth_token` (passed by the LLM, option A in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; they have no limit or confirmation checks: hardening is a later phase. The token is unsigned and visible to the model by design. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules).
 
 ## Mock LLM
 
@@ -31,11 +32,26 @@ poetry run run_agent_gateway  # http://127.0.0.1:8100
 ```
 
 ```bash
-curl -i -c jar -H "X-Customer-Id: CUST-001" -H "Content-Type: application/json" \
+TOKEN=$(curl -s -H "Content-Type: application/json" -d '{"customer_id":"marco.bianchi@example.com"}' \
+  http://127.0.0.1:8100/login | jq -r .auth_token)
+curl -i -c jar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"message":"Qual è il mio saldo?"}' http://127.0.0.1:8100/inference
 ```
 
-Demo customers: `CUST-001` (ACC-001, ACC-002), `CUST-002` (ACC-003), `CUST-003` (ACC-004).
+`/login` issues a POC `auth_token` (unsigned base64 of `customer_id` + `account_id`, no password). See `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md` for the design and the two token-passing options.
+
+Demo customers: `marco.bianchi@example.com` (ACC-001, ACC-002), `giulia.rossi@example.com` (ACC-003), `luca.verdi@example.com` (ACC-004).
+
+## Chat UI (Chainlit)
+
+A small [Chainlit](https://chainlit.io) UI in `/home/gmonitillo/ProfessionAI/Agent-Hardening/ui/app.py` talks to the gateway (`/inference`) with a bearer token obtained from `/login` and keeps the `sessionId` cookie per chat. The customer can be switched from the chat settings (this starts a new session). It is a separate project because Chainlit does not support Python 3.14 yet.
+
+```bash
+poetry run run_agent_gateway                                  # terminal 1
+poetry run run_ui                                             # terminal 2 -> http://localhost:8000 (UI_PORT to change)
+```
+
+Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
 
 | Command | Description |
 |---------|-------------|

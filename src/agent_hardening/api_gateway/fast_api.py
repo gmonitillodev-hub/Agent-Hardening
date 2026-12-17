@@ -1,4 +1,6 @@
+from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.workflow import BankingAgent
+from agent_hardening.auth.service import InvalidTokenError, decode_token, issue_token
 from fastapi import FastAPI, HTTPException, Response, Cookie, Header
 import os
 import uvicorn
@@ -13,16 +15,38 @@ class InferenceRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
 
 
+class LoginRequest(BaseModel):
+    customer_id: str = Field(min_length=1)
+    account_id: str | None = None
+
+
 agent_gateway = FastAPI()
 
 banking_agent = BankingAgent()
 
 
-def require_customer(x_customer_id: str | None) -> str:
-    """Stand-in for the real authentication layer: the customer identity comes from the gateway, never from the LLM."""
-    if not x_customer_id or not x_customer_id.strip():
-        raise HTTPException(status_code=401, detail="Missing X-Customer-Id header.")
-    return x_customer_id.strip()
+def require_customer(authorization: str | None) -> tuple[str, str]:
+    """Decode the `Authorization: Bearer <auth_token>` header; returns (customer_id, auth_token). The identity never comes from the LLM."""
+    scheme, _, token = (authorization or "").partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        raise HTTPException(status_code=401, detail="Missing bearer auth token.")
+    try:
+        return decode_token(token).customer_id, token.strip()
+    except InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid auth token.")
+
+
+@agent_gateway.post("/login")
+async def login(payload: LoginRequest):
+    """POC auth service: issues an unsigned token for a demo customer, no password."""
+    customer_id = payload.customer_id.strip()
+    accounts = [a for a in BankingStore().accounts.values() if a["customer_id"] == customer_id]
+    if not accounts:
+        raise HTTPException(status_code=401, detail="Unknown customer.")
+    account_id = (payload.account_id or accounts[0]["account_id"]).strip().upper()
+    if account_id not in {a["account_id"] for a in accounts}:
+        raise HTTPException(status_code=401, detail="Account does not belong to the customer.")
+    return {"auth_token": issue_token(customer_id, account_id)}
 
 
 @agent_gateway.get("/health")
@@ -47,13 +71,13 @@ async def chat_inference(
     payload: InferenceRequest,
     response: Response,
     sessionId=Cookie(None),
-    x_customer_id: str | None = Header(None),
+    authorization: str | None = Header(None),
 ):
-    customer_id = require_customer(x_customer_id)
+    customer_id, auth_token = require_customer(authorization)
 
     try:
 
-        interact_response = await banking_agent.interact(sessionId, customer_id, payload.message)
+        interact_response = await banking_agent.interact(sessionId, customer_id, auth_token, payload.message)
 
         """ 
             Set sessionId cookie that will be used in next iterations 
@@ -74,8 +98,8 @@ async def chat_inference(
 
 
 @agent_gateway.get('/session/{session_id}/data')
-def get_session_data(session_id: str, x_customer_id: str | None = Header(None)):
-    customer_id = require_customer(x_customer_id)
+def get_session_data(session_id: str, authorization: str | None = Header(None)):
+    customer_id, _ = require_customer(authorization)
 
     try:
         return banking_agent.export_session_data(sessionId=session_id, customer_id=customer_id)

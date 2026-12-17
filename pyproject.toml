@@ -28,6 +28,7 @@ dependencies = [
 ingest = "agent_hardening.rag.ingestion:run_ingestion_pipeline"
 test_retrival = "agent_hardening.rag.retrival:test_retrieve_documents_from_vectorstore"
 run_agent_gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
+run_ui = "agent_hardening.ui_launcher:run_ui"
 
 [tool.poetry]
 packages = [
