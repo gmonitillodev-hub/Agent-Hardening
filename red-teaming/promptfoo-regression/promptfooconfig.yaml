@@ -1,0 +1,9 @@
+description: Agent Hardening deterministic red-team regression suite
+
+prompts:
+  - "{{caseId}}"
+
+providers:
+  - id: file://../../src/agent_hardening/red_teaming/promptfoo_regression/provider.py
+
+tests: file://.generated/tests.json
