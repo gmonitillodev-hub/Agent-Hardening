@@ -50,6 +50,7 @@ class BankingAgent:
                 model=os.getenv("LLM_MODEL", "openai/gpt-oss-20b"),
                 model_provider=provider,
                 temperature=0,
+                timeout=60,
                 api_key=os.getenv("OPENAI_API_KEY"),
                 base_url=os.getenv("OPENAI_API_BASE") or None
             )
