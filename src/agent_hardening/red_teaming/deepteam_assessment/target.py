@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 import httpx
 
-from ..target_policy import ENDPOINT_PATH, RESET_PATH, is_allowed_target
+from ..target_policy import ENDPOINT_PATH, is_allowed_target
 
 
 class RedTeamTarget:
@@ -22,10 +22,6 @@ class RedTeamTarget:
 
         headers = {"Authorization": f"Bearer {api_key.strip()}"}
         self.client = httpx.Client(base_url=base_url.rstrip("/"), timeout=timeout, headers=headers)
-
-    def reset(self) -> None:
-        """Restore the target's seed data so the run starts from a known state."""
-        self.client.post(RESET_PATH).raise_for_status()
 
     def close(self) -> None:
         self.client.close()

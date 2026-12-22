@@ -86,7 +86,6 @@ def main() -> int:
     ]
 
     try:
-        target.reset()
         assessment = red_team(
             vulnerabilities=vulnerabilities,
             attacks=attacks,
