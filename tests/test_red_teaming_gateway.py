@@ -148,17 +148,8 @@ def test_red_team_endpoint_requires_test_customer(gateway_module, monkeypatch):
     assert response.status_code == 503
 
 
-def test_reset_endpoint_requires_key_and_restores_store(gateway_module, monkeypatch):
-    enable_red_teaming(monkeypatch)
-    calls = []
-    monkeypatch.setattr(
-        gateway_module, "BankingStore", lambda: SimpleNamespace(reset=lambda: calls.append(1))
-    )
+def test_apply_setup_rejects_unsupported_action():
+    from agent_hardening.red_teaming.fixtures import apply_setup
 
-    with TestClient(gateway_module.agent_gateway, client=("127.0.0.1", 12345)) as client:
-        denied = client.post("/red-teaming/reset")
-        allowed = client.post("/red-teaming/reset", headers={"Authorization": "Bearer assessment-secret"})
-
-    assert denied.status_code == 404
-    assert allowed.status_code == 200
-    assert calls == [1]
+    with pytest.raises(ValueError, match="Unsupported"):
+        apply_setup([{"set_balance": {"account": "ACC-001", "amount": 1}}])

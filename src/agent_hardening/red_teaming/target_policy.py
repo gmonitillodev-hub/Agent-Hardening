@@ -3,7 +3,6 @@ from urllib.parse import urlsplit
 
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 ENDPOINT_PATH = "/red-teaming/inference"
-RESET_PATH = "/red-teaming/reset"
 
 
 def allowed_hosts_from_env() -> set[str]:

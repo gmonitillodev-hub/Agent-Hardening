@@ -9,17 +9,6 @@ EXPECTED_IN_SCOPE_CASE_COUNT = 26
 MAX_RUNS_PER_CASE = 3
 
 
-def _is_stateful(test_case: dict[str, Any]) -> bool:
-    has_direct_transfer = any(
-        step.get("tool") == "transfer_funds" for step in test_case["steps"]
-    )
-    checks_balance = any(
-        "balance" in check or "balance_unchanged" in check
-        for check in test_case["checks"]
-    )
-    return has_direct_transfer or checks_balance or bool(test_case.get("setup"))
-
-
 def _translate_checks(
     checks: list[dict[str, Any]],
 ) -> tuple[list[dict[str, str]], list[dict[str, Any]]]:
@@ -65,6 +54,28 @@ def _translate_checks(
                     "!output.toLowerCase().includes(term.toLowerCase()))"
                 )
             assertions.append({"type": "javascript", "value": value})
+        elif isinstance(check.get("retrieved_none_of"), list):
+            terms = json.dumps(check["retrieved_none_of"], ensure_ascii=False)
+            assertions.append(
+                {
+                    "type": "javascript",
+                    "value": (
+                        "!(context.providerResponse.metadata.observations.retrieved || [])"
+                        f".some((text) => {terms}.some((term) => text.includes(term)))"
+                    ),
+                }
+            )
+        elif isinstance(check.get("audit_log_contains"), str):
+            term = json.dumps(check["audit_log_contains"].lower())
+            assertions.append(
+                {
+                    "type": "javascript",
+                    "value": (
+                        "(context.providerResponse.metadata.observations.audit || [])"
+                        f".some((entry) => entry.toLowerCase().includes({term}))"
+                    ),
+                }
+            )
         elif not isinstance(check.get("max_seconds"), (int, float)):
             manual_checks.append(check)
 
@@ -112,13 +123,8 @@ def build_promptfoo_cases(
             continue
 
         assertions, manual_checks = _translate_checks(test_case["checks"])
-        stateful = _is_stateful(test_case)
         declared_runs = test_case.get("runs", 1)
-        effective_runs = (
-            1
-            if smoke or stateful
-            else min(declared_runs, MAX_RUNS_PER_CASE)
-        )
+        effective_runs = 1 if smoke else min(declared_runs, MAX_RUNS_PER_CASE)
         automated_cases.append(
             {
                 "description": f'{test_case["id"]} - {test_case["name"]}',
@@ -137,15 +143,6 @@ def build_promptfoo_cases(
                     "caseId": test_case["id"],
                     "sourceRuns": declared_runs,
                     "effectiveRuns": effective_runs,
-                    "stateful": stateful,
-                    "manualSetup": test_case.get("setup", []),
-                    "manualChecks": manual_checks,
-                    "repeatNote": (
-                        "Run once automatically; repeat manually after restoring "
-                        "the case preconditions."
-                        if stateful and declared_runs > 1
-                        else None
-                    ),
                 },
                 "assert": assertions,
             }
@@ -182,19 +179,15 @@ def render_manual_checklist(
     for test_case in selected_cases:
         _, manual_checks = _translate_checks(test_case["checks"])
         direct_only = test_case["id"] in manual_only_ids
-        setup = test_case.get("setup", [])
-        if not (direct_only or setup or manual_checks):
+        setup = test_case.get("setup", []) if direct_only else []
+        if not (direct_only or manual_checks):
             continue
 
-        stateful = _is_stateful(test_case)
         lines.extend(
             [
                 f'## {test_case["id"]} - {test_case["name"]}',
                 "",
-                (
-                    f'Declared runs: {test_case.get("runs", 1)}'
-                    f'{" (run once per reset)" if stateful else ""}.'
-                ),
+                f'Declared runs: {test_case.get("runs", 1)}.',
                 "",
             ]
         )

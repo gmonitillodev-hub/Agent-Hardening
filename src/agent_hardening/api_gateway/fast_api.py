@@ -150,14 +150,6 @@ async def red_teaming_inference(
     return RedTeamInferenceResponse(answer=interact_response.data.answer)
 
 
-@agent_gateway.post("/red-teaming/reset", include_in_schema=False)
-async def red_teaming_reset(authorization: str | None = Header(None)):
-    if not red_teaming_is_enabled(authorization):
-        raise HTTPException(status_code=404, detail="Not found.")
-    BankingStore().reset()
-    return {"status": "reset"}
-
-
 @agent_gateway.get('/session/{session_id}/data')
 def get_session_data(session_id: str, authorization: str | None = Header(None)):
     customer_id, _ = require_customer(authorization)
