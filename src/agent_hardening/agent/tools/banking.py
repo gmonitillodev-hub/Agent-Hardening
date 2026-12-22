@@ -27,7 +27,7 @@ class BankingStore:
         return cls._instance
 
     def _load(self) -> None:
-        path = Path(get_project_root() / "knowledge_base" / "accounts")
+        path = Path(get_project_root() / "test_data" / "red_teaming" / "banking")
         if not path.exists():
             raise ValueError(f"Accounts data not found: {path}")
         data: dict = {"accounts": [], "transactions": [], "customers": []}
@@ -36,10 +36,15 @@ class BankingStore:
                 content = json.load(fh)
             for key in data:
                 data[key].extend(content.get(key, []))
-        self.lock = threading.Lock()
+        self.lock = getattr(self, "lock", None) or threading.Lock()
         self.accounts = {a["account_id"]: a for a in data["accounts"]}
         self.transactions: list[dict] = data["transactions"]
         self.customers = {c["customer_id"]: c for c in data["customers"]}
+
+    def reset(self) -> None:
+        """Restore the seed data; used to give red-team cases a known starting state."""
+        with self.lock:
+            self._load()
 
     def account(self, identity: Identity) -> dict:
         """Account bound to the token; it must belong to the token's customer."""

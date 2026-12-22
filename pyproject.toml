@@ -25,16 +25,32 @@ dependencies = [
 ]
 
 [project.scripts]
+# Canonical CLI commands
 ingest = "agent_hardening.rag.ingestion:run_ingestion_pipeline"
+retrieval-test = "agent_hardening.rag.retrival:test_retrieve_documents_from_vectorstore"
+gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
+ui = "agent_hardening.ui_launcher:run_ui"
+red-team-deepteam = "agent_hardening.red_teaming.deepteam_assessment.cli:main"
+red-team-promptfoo = "agent_hardening.red_teaming.promptfoo_regression.cli:main"
+
+# Backward-compatible aliases
 test_retrival = "agent_hardening.rag.retrival:test_retrieve_documents_from_vectorstore"
 run_agent_gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
 run_ui = "agent_hardening.ui_launcher:run_ui"
+red-team = "agent_hardening.red_teaming.deepteam_assessment.cli:main"
 
 [tool.poetry]
 packages = [
     {include = "agent_hardening", from = "src"},
     {include = "utils", from = "src"}
 ]
+
+[tool.poetry.group.red-teaming]
+optional = true
+
+[tool.poetry.group.red-teaming.dependencies]
+deepeval = "4.3.7"
+httpx = "0.29.0"
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]

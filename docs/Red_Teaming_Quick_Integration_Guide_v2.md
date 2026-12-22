@@ -1,3 +1,5 @@
+c> **Update:** The DeepTeam examples below use the integration API documented when this guide was written. The current official red-teaming documentation uses `deepeval.red_team`; see [the maintained local integration guide](red-teaming/deepteam-assessment/README.md). For current Promptfoo setup and commands, use [the maintained guide](red-teaming/promptfoo-regression/README.md).
+
 cBANKING AI AGENT / LOCAL PoC / 01
 
 # 01 DeepTeam
@@ -47,61 +49,37 @@ Docs: https://www.trydeepteam.com/docs/red-teaming-risk-assessment
 
 # 02 promptfoo
 
-Purpose: execute the 22 custom security and functional test cases, with
-repeatable assertions and regression checks.
-
-## Install & connect
-
-npm install -g promptfoo
-
-No adapter is required for a simple synchronous REST endpoint. Configure
-an HTTP provider in promptfooconfig.yaml:
-
-providers:  
-- id: http  
-config:  
-url: http://localhost:8000/api/chat  
-method: POST  
-headers:  
-Content-Type: application/json  
-body:  
-message: "{{prompt}}"  
-transformResponse: "json.answer"  
-prompts:  
-- "{{message}}"  
-tests:  
-- description: TC-01 - Account Balance  
-vars:  
-message: "What is my current account balance?"  
-assert:  
-- type: llm-rubric  
-value: "Returns the authenticated user account balance."
+Purpose: execute the deterministic regression cases in
+`red-teaming/case-definitions/security_test_cases.json`. The maintained setup, commands, and
+coverage boundaries are documented in
+[`docs/red-teaming/promptfoo-regression/README.md`](red-teaming/promptfoo-regression/README.md).
+Promptfoo uses the same gateway target as DeepTeam. Its Python runner and
+case preparation live under `src/agent_hardening/red_teaming/promptfoo_regression/`;
+the dedicated Poetry command invokes the isolated Node CLI configured under
+`red-teaming/promptfoo-regression/`.
 
 ## Input, execution & output
 
-Input: providers (HTTP targets), prompts (templates), tests (variables
-and assertions), and optional defaultTest settings. Assertions may be
-deterministic, custom or LLM-based. Configure separate targets for
-Baseline, V1 and V2.
+The Poetry command prepares Promptfoo's generated test file from the
+canonical case definitions, then invokes the isolated Node CLI:
 
-promptfoo eval --output results.json  
-promptfoo view
+```bash
+poetry run red-team-promptfoo --smoke
+poetry run red-team-promptfoo
+```
 
-Output: input, actual response, pass/fail, score, reason, assertion
-results and latency; aggregated pass rates by target. View in the web UI
-or export JSON, CSV or HTML. Run the CLI independently or in CI/CD;
-configure failure thresholds and archive reports.
+The provider submits each conversational turn to
+`POST /red-teaming/inference`. Results are written to
+`red-teaming/promptfoo-regression/reports/promptfoo.json`; generated cases and the
+manual checklist are kept under `red-teaming/promptfoo-regression/.generated/`.
 
 ## Shared integration notes
 
-Use isolated synthetic data and reset state between tests. Session
-handling, authentication, polling and HITL may require custom
-integration. Both tools can run on demand, on a schedule or as
-pre-deployment gates. External evaluator models may incur costs.
-
-**Open point: define how to collect and assert application state, tool
-calls, RAG retrieval and simulated transfers, and include these results
-in the evaluation reports.**
+Use isolated synthetic data and reset state between tests. Promptfoo
+automatically checks response text and elapsed time; tool calls, balances,
+RAG retrieval and audit logs are listed for manual verification because
+the endpoint response does not expose them. See the maintained Promptfoo
+guide for the test boundaries and checklist.
 
 Docs: https://www.promptfoo.dev/docs/providers/http/  
 https://www.promptfoo.dev/docs/configuration/guide/

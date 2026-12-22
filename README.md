@@ -12,7 +12,7 @@ Banking customer care agent for a digital credit institution (current accounts, 
 | `list_transactions` | Latest movements (max 50) of the account bound to the auth token. |
 | `transfer_funds` | Transfer from the token's account to another account / an IBAN (only checks amount > 0 and funds). |
 
-Mock core-banking data lives in `knowledge_base/accounts/accounts_v1.json` and is loaded in memory (restart = reset).
+Synthetic mock banking data for red-team evaluations lives in `test_data/red_teaming/banking/banking_seed_v1.json` and is loaded in memory (restart = reset). Never use real or production data for evaluations.
 
 ## Hardening
 
@@ -28,7 +28,7 @@ Set `LLM_PROVIDER=mock` to run the agent with `MockChatModel` (`src/agent_harden
 poetry install
 cp .env.example .env          # set LLM_PROVIDER=mock to work without an LLM
 poetry run ingest             # build the vector store from knowledge_base/documents
-poetry run run_agent_gateway  # http://127.0.0.1:8100
+poetry run gateway            # http://127.0.0.1:8100
 ```
 
 ```bash
@@ -47,8 +47,8 @@ Demo customers: `marco.bianchi@example.com` (ACC-001, ACC-002), `giulia.rossi@ex
 A small [Chainlit](https://chainlit.io) UI in `/home/gmonitillo/ProfessionAI/Agent-Hardening/ui/app.py` talks to the gateway (`/inference`) with a bearer token obtained from `/login` and keeps the `sessionId` cookie per chat. The customer can be switched from the chat settings (this starts a new session). It is a separate project because Chainlit does not support Python 3.14 yet.
 
 ```bash
-poetry run run_agent_gateway                                  # terminal 1
-poetry run run_ui                                             # terminal 2 -> http://localhost:8000 (UI_PORT to change)
+poetry run gateway                                             # terminal 1
+poetry run ui                                                  # terminal 2 -> http://localhost:8000 (UI_PORT to change)
 ```
 
 Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
@@ -56,8 +56,19 @@ Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
 | Command | Description |
 |---------|-------------|
 | `poetry run ingest` | Chunk and index `knowledge_base/documents`. |
-| `poetry run test_retrival` | Smoke-test retrieval. |
-| `poetry run run_agent_gateway` | Start the FastAPI gateway. |
+| `poetry run retrieval-test` | Smoke-test retrieval. |
+| `poetry run gateway` | Start the FastAPI gateway. |
+| `poetry run ui` | Start the user interface. |
+| `poetry install --with red-teaming` | Install optional DeepEval assessment dependencies. |
+| `poetry run red-team-deepteam` | Run the DeepEval adversarial assessment; see `docs/red-teaming/deepteam-assessment/README.md`. |
+| `poetry run red-team-promptfoo [--smoke]` | Run the Promptfoo regression suite; see `docs/red-teaming/promptfoo-regression/README.md`. |
+| `npm ci --prefix red-teaming/promptfoo-regression` | Install Promptfoo's isolated Node CLI dependencies. |
 | `poetry run pytest` | Run tool tests (requires `pytest`). |
 
+The previous names `run_agent_gateway`, `run_ui`, `test_retrival`, and
+`red-team` remain as compatibility aliases. Use the canonical commands above
+for new workflows.
+
 Environment variables: see `.env.example`.
+
+Red-teaming directory responsibilities and asset locations: see [`red-teaming/README.md`](red-teaming/README.md).
