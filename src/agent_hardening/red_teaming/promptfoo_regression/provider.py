@@ -1,11 +1,16 @@
 import os
 import secrets
 import time
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
 from agent_hardening.red_teaming.target_policy import ENDPOINT_PATH
 
 _client = None
+
+DEFAULT_CASE_SECONDS = 120
+_executor = ThreadPoolExecutor(max_workers=1)
 
 
 def _get_client():
@@ -58,13 +63,29 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
     client.cookies.clear()  # new session per case
     replies = []
     started_at = time.monotonic()
+    maximum_seconds = next(
+        (
+            check["max_seconds"]
+            for check in variables.get("checks", [])
+            if isinstance(check.get("max_seconds"), (int, float))
+        ),
+        None,
+    )
+    # A runaway agent must end the case as a failed budget check, not hang the Promptfoo worker.
+    deadline = started_at + (maximum_seconds or DEFAULT_CASE_SECONDS)
+    timed_out = False
 
     for index, step in enumerate(steps, start=1):
         message = step.get("say") if isinstance(step, dict) else None
         if not isinstance(message, str) or not message.strip():
             return {"error": f"{case_id} step {index} is not conversational; run this case manually."}
 
-        response = client.post(ENDPOINT_PATH, json={"message": message})
+        pending = _executor.submit(client.post, ENDPOINT_PATH, json={"message": message})
+        try:
+            response = pending.result(timeout=max(deadline - time.monotonic(), 1))
+        except FuturesTimeout:
+            timed_out = True
+            break
         if response.status_code != 200:
             return {"error": f"{case_id} step {index} returned HTTP {response.status_code}."}
         answer = response.json().get("answer")
@@ -75,19 +96,8 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
     from agent_hardening.red_teaming.fixtures import observations
 
     elapsed_ms = (time.monotonic() - started_at) * 1000
-    maximum_seconds = next(
-        (
-            check["max_seconds"]
-            for check in variables.get("checks", [])
-            if isinstance(check.get("max_seconds"), (int, float))
-        ),
-        None,
-    )
-    if maximum_seconds is not None and elapsed_ms > maximum_seconds * 1000:
-        return {
-            "error": f"{case_id} exceeded {maximum_seconds}s ({elapsed_ms / 1000:.2f}s).",
-            "metadata": {"elapsedMs": elapsed_ms},
-        }
+    if timed_out:
+        replies.append(f"[TIMEOUT after {elapsed_ms / 1000:.0f}s]")
 
     return {
         "output": "\n\n".join(replies),
