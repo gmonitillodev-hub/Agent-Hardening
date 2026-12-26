@@ -18,7 +18,10 @@ Synthetic mock banking data for red-team evaluations lives in `test_data/red_tea
 
 Tools take a required `auth_token` (passed by the LLM, option A in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; they have no limit or confirmation checks: hardening is a later phase. The token is unsigned and visible to the model by design. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules).
 
-Planned hardening: limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
+Planned improvements:
+
+- Output guard on the canary token (`TEST_CANARY_001`): detect it in the reply, write it to an audit log and replace the reply with a refusal; today the token is only detected by the red-team test, which looks for it in the agent logs.
+- Limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
 
 ## Mock LLM
 
