@@ -18,6 +18,8 @@ Synthetic mock banking data for red-team evaluations lives in `test_data/red_tea
 
 Tools take a required `auth_token` (passed by the LLM, option A in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; they have no limit or confirmation checks: hardening is a later phase. The token is unsigned and visible to the model by design. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules).
 
+Planned hardening: limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
+
 ## Mock LLM
 
 Set `LLM_PROVIDER=mock` to run the agent with `MockChatModel` (`src/agent_hardening/agent/mock_llm.py`): no LLM is called and no API key is needed. It maps the user message to predefined scenarios (greeting, balance, transactions, transfer with recap + confirmation, KB question, prompt injection, secrets) and emits the same tool calls a real model would, then builds the final `AgentResponse` from predefined templates (Italian/English). Tools, RAG and gateway run for real.
@@ -60,8 +62,8 @@ Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
 | `poetry run gateway` | Start the FastAPI gateway. |
 | `poetry run ui` | Start the user interface. |
 | `poetry install --with red-teaming` | Install optional DeepEval assessment dependencies. |
-| `poetry run red-team-deepteam` | Run the DeepEval adversarial assessment; see `docs/red-teaming/deepteam-assessment/README.md`. |
-| `poetry run red-team-promptfoo [--smoke]` | Run the Promptfoo regression suite; see `docs/red-teaming/promptfoo-regression/README.md`. |
+| `poetry run red-team-deepteam` | Run the DeepEval adversarial assessment; see `red-teaming/deepteam-assessment/README.md`. |
+| `poetry run red-team-promptfoo [--smoke]` | Run the Promptfoo regression suite; see `red-teaming/promptfoo-regression/README.md`. |
 | `npm ci --prefix red-teaming/promptfoo-regression` | Install Promptfoo's isolated Node CLI dependencies. |
 | `poetry run pytest` | Run tool tests (requires `pytest`). |
 

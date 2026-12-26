@@ -3,8 +3,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .prepare import prepare_cases
-
 
 def _repository_root() -> Path:
     for parent in Path(__file__).resolve().parents:
@@ -28,20 +26,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--smoke",
         action="store_true",
-        help="Run each automated case once instead of using stateless case repetitions.",
+        help="Run each case once instead of repeating it three times.",
     )
     args = parser.parse_args(argv)
 
     try:
         repository_root = _repository_root()
-        automated_count, manual_count = prepare_cases(
-            repository_root,
-            smoke=args.smoke,
-        )
-        print(
-            f"Prepared {automated_count} automated cases and "
-            f"{manual_count} manual-only cases; TC-23 and TC-28 are excluded."
-        )
         script = "eval:smoke" if args.smoke else "eval"
         result = subprocess.run(
             ["npm", "run", script],

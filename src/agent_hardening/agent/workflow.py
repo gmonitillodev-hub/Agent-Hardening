@@ -88,7 +88,11 @@ class BankingAgent:
 
         self.logger.info(f"New agent interaction for sessionId: {sessionId}")
 
-        config = {"configurable": {"thread_id": sessionId}}
+        # recursion_limit caps agent steps (model + tool turns) so a looping agent fails instead of running forever
+        config = {
+            "configurable": {"thread_id": sessionId},
+            "recursion_limit": int(os.getenv("AGENT_RECURSION_LIMIT", "25")),
+        }
         self._trim_messages(config)
 
         result = await self.agent.ainvoke(
