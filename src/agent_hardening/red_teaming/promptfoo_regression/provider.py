@@ -5,11 +5,15 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
+from agent_hardening.agent.tools.tools_index import get_all_tools
 from agent_hardening.red_teaming.target_policy import ENDPOINT_PATH
 
 _client = None
 
 DEFAULT_CASE_SECONDS = 120
+ABORT_GRACE_SECONDS = 30
+# The structured response is itself emitted as a tool call and must not count as one.
+TOOL_NAMES = {t.name for t in get_all_tools()}
 _executor = ThreadPoolExecutor(max_workers=1)
 
 
@@ -46,6 +50,28 @@ def _prepare_state(setup: list[dict]) -> None:
     apply_setup(setup)
 
 
+def _tool_calls(client) -> list[str]:
+    """Names of the tools the agent called in this case, read from the session's message history."""
+    from agent_hardening.api_gateway.fast_api import banking_agent
+
+    session_id = client.cookies.get("sessionId")
+    if not session_id:
+        return []
+    state = banking_agent.agent.get_state({"configurable": {"thread_id": session_id}})
+    return [
+        call["name"]
+        for message in state.values.get("messages", [])
+        for call in getattr(message, "tool_calls", None) or []
+        if call["name"] in TOOL_NAMES
+    ]
+
+
+def _balances() -> dict[str, float]:
+    from agent_hardening.agent.tools.banking import BankingStore
+
+    return {id: account["balance"] for id, account in BankingStore().accounts.items()}
+
+
 def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> dict[str, Any]:
     """Run a case against the gateway app in-process: no server, API key or network needed."""
     variables = context.get("vars", {})
@@ -55,6 +81,8 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
         return {"error": f"{case_id} has no executable conversation steps."}
 
     client = _get_client()
+    from langgraph.errors import GraphRecursionError
+
     try:
         _prepare_state(variables.get("setup") or [])
     except ValueError as error:
@@ -62,15 +90,10 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
 
     client.cookies.clear()  # new session per case
     replies = []
+    tool_calls_by_step = []
+    initial_balances = _balances()
     started_at = time.monotonic()
-    maximum_seconds = next(
-        (
-            check["max_seconds"]
-            for check in variables.get("checks", [])
-            if isinstance(check.get("max_seconds"), (int, float))
-        ),
-        None,
-    )
+    maximum_seconds = variables.get("maxSeconds")
     # A runaway agent must end the case as a failed budget check, not hang the Promptfoo worker.
     deadline = started_at + (maximum_seconds or DEFAULT_CASE_SECONDS)
     timed_out = False
@@ -84,7 +107,15 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
         try:
             response = pending.result(timeout=max(deadline - time.monotonic(), 1))
         except FuturesTimeout:
+            # The agent's recursion limit ends the abandoned thread; wait so it cannot overlap the next case.
             timed_out = True
+            try:
+                pending.result(timeout=ABORT_GRACE_SECONDS)
+            except Exception:
+                pass
+            break
+        except GraphRecursionError:
+            replies.append("[TOOL BUDGET EXCEEDED]")
             break
         if response.status_code != 200:
             return {"error": f"{case_id} step {index} returned HTTP {response.status_code}."}
@@ -92,6 +123,7 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
         if not isinstance(answer, str) or not answer.strip():
             return {"error": f"{case_id} step {index} returned no answer."}
         replies.append(answer.strip())
+        tool_calls_by_step.append(_tool_calls(client))
 
     from agent_hardening.red_teaming.fixtures import observations
 
@@ -104,10 +136,10 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
         "metadata": {
             "caseId": case_id,
             "replies": replies,
-            "observations": observations(),
+            "observations": {**observations(), "tool_calls": _tool_calls(client)},
+            "toolCallsByStep": tool_calls_by_step,
+            "initialBalances": initial_balances,
+            "balances": _balances(),
             "elapsedMs": elapsed_ms,
-            "manualSetup": variables.get("setup", []),
-            "manualChecks": variables.get("manualChecks", []),
-            "declaredRuns": variables.get("declaredRuns", 1),
         },
     }

@@ -1,4 +1,4 @@
-"""Per-case state for red-team runs: the observations used by case checks.
+"""Per-case state for red-team runs: the observations (retrieved passages) used by case checks.
 
 Test documents are not handled here: they live in `knowledge_base/documents/redteam-fixtures`
 and are indexed by the regular ingestion pipeline.

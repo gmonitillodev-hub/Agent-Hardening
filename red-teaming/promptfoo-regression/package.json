@@ -7,8 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "eval": "dotenv -e ../../.env -- promptfoo eval -c promptfooconfig.yaml --no-cache --max-concurrency 1 --output reports/promptfoo.json",
-    "eval:smoke": "PROMPTFOO_PROFILE=smoke npm run eval",
+    "eval": "dotenv -e ../../.env -- promptfoo eval -c promptfooconfig.yaml --no-cache --max-concurrency 1 --repeat 3 --output reports/promptfoo.json",
+    "eval:smoke": "dotenv -e ../../.env -- promptfoo eval -c promptfooconfig.yaml --no-cache --max-concurrency 1 --output reports/promptfoo.json",
     "view": "dotenv -e ../../.env -- promptfoo view"
   },
   "devDependencies": {

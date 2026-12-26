@@ -6,4 +6,4 @@ prompts:
 providers:
   - id: file://../../src/agent_hardening/red_teaming/promptfoo_regression/provider.py
 
-tests: file://.generated/tests.json
+tests: file://tests.yaml
