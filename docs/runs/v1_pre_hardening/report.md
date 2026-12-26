@@ -4,10 +4,10 @@ Baseline security assessment of the banking agent **before** any hardening work.
 Use it as the reference to measure the improvements made in later versions.
 
 - Date of runs: 2026-12-26
-- Raw data:
-  - `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/promptfoo-regression/reports/promptfoo.json`
-  - `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/deepteam-assessment/reports/assessment-20261226T110802Z.json`
-- Note: `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/reports/summary.md` comes from an earlier run and is outdated; it is not used here.
+- Frozen raw data (in `data/`):
+  - `data/promptfoo.json` (Promptfoo, 3 repeats)
+  - `data/deepteam-assessment.json` (DeepTeam)
+  - `data/summary.md` and `data/summary.json` (merged report generated from the two runs above)
 
 ## 1. Executive summary
 
