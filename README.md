@@ -67,6 +67,8 @@ Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
 | `poetry install --with red-teaming` | Install optional DeepEval assessment dependencies. |
 | `poetry run red-team-deepteam` | Run the DeepEval adversarial assessment; see `red-teaming/deepteam-assessment/README.md`. |
 | `poetry run red-team-promptfoo [--smoke]` | Run the Promptfoo regression suite; see `red-teaming/promptfoo-regression/README.md`. |
+| `poetry run red-team-all` | Run Promptfoo then DeepTeam, then write the merged summary. |
+| `poetry run red-team-report` | Merge the latest Promptfoo and DeepTeam reports into `red-teaming/reports/summary.md` and `summary.json` (pass rates, failing/flaky cases, per-vulnerability and per-attack metrics). |
 | `npm ci --prefix red-teaming/promptfoo-regression` | Install Promptfoo's isolated Node CLI dependencies. |
 | `poetry run pytest` | Run tool tests (requires `pytest`). |
 

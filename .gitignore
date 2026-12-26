@@ -234,6 +234,5 @@ ui/.files/
 knowledge_base/vectorstore/
 
 # Red-teaming reports
-red-teaming/deepteam-assessment/reports/
+
 red-teaming/promptfoo-regression/node_modules/
-red-teaming/promptfoo-regression/reports/

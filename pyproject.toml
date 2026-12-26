@@ -32,6 +32,8 @@ gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
 ui = "agent_hardening.ui_launcher:run_ui"
 red-team-deepteam = "agent_hardening.red_teaming.deepteam_assessment.cli:main"
 red-team-promptfoo = "agent_hardening.red_teaming.promptfoo_regression.cli:main"
+red-team-all = "agent_hardening.red_teaming.run_all:main"
+red-team-report = "agent_hardening.red_teaming.report:main"
 
 # Backward-compatible aliases
 test_retrival = "agent_hardening.rag.retrival:test_retrieve_documents_from_vectorstore"
