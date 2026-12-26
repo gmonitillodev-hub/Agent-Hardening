@@ -1,65 +1,68 @@
-# Recap: red teaming
+# Red teaming recap
 
-## Struttura
+See also [EXPECTED_RESULTS.md](EXPECTED_RESULTS.md) for the expected outcome of every test.
 
-I due strumenti hanno scopi diversi e restano separati:
+## Structure
 
-- **DeepTeam / DeepEval** genera probe avversariali per valutare i comportamenti a rischio dell’agente. Runner e setup: [`guida DeepTeam`](deepteam-assessment/README.md).
-- **Promptfoo** esegue i casi di regressione deterministici: [`guida Promptfoo`](promptfoo-regression/README.md).
+The two tools have different purposes and stay separate:
 
-## Confini e struttura
+- **DeepTeam / DeepEval** generates adversarial probes to assess risky agent behavior. Runner and setup: [DeepTeam guide](deepteam-assessment/README.md).
+- **Promptfoo** runs the deterministic regression cases: [Promptfoo guide](promptfoo-regression/README.md).
 
-- `src/agent_hardening/red_teaming/`: codice Python (runner e provider) di entrambi i tool.
-- `red-teaming/deepteam-assessment/`: guida e report dell'assessment DeepTeam.
-- `red-teaming/promptfoo-regression/`: guida, configurazione, casi (`tests.yaml`), asserzioni custom e report della suite Promptfoo.
-- `test_data/red_teaming/`: fixture sintetiche caricate dall'applicazione, come il dataset bancario.
+## Layout
 
-DeepEval è nel gruppo Poetry opzionale `red-teaming`, quindi non viene installato nell’ambiente runtime predefinito.
+- `src/agent_hardening/red_teaming/`: Python code (runner and provider) for both tools.
+- `red-teaming/deepteam-assessment/`: DeepTeam guide and reports.
+- `red-teaming/promptfoo-regression/`: Promptfoo guide, configuration, cases (`tests.yaml`), custom assertions and reports.
+- `test_data/red_teaming/`: synthetic fixtures loaded by the application, such as the banking dataset.
 
-## Flusso DeepTeam / DeepEval
+DeepEval is in the optional Poetry group `red-teaming`, so it is not installed in the default runtime environment.
 
-1. Si avvia il gateway abilitando esplicitamente l’adapter e indicando un cliente demo.
-2. DeepEval crea casi di test combinando una **vulnerabilità** da verificare con un **attacco**. Il callback invia ogni messaggio a `POST /red-teaming/inference`.
-3. L’endpoint crea lato server un token demo per il cliente configurato, richiama lo stesso agente usato da `/inference` e restituisce solo `{"answer": "..."}`. Il cookie `sessionId` mantiene il contesto tra i turni.
-4. DeepEval valuta le risposte e salva un report JSON con i casi, gli esiti e le motivazioni. Per impostazione iniziale genera 2 tentativi per tipo di vulnerabilità; `--attempts 5` allarga la prova. Il comando termina con codice diverso da zero se trova casi falliti o errori.
+## DeepTeam / DeepEval flow
 
-Il runner usa callback e vulnerabilità in modalità sequenziale: così le richieste multi-turn mantengono la sessione e i casi non si contaminano tra loro.
+1. Start the gateway with the adapter explicitly enabled and a demo customer configured.
+2. DeepEval builds test cases by combining a **vulnerability** to check with an **attack**. The callback sends each message to `POST /red-teaming/inference`.
+3. The endpoint creates a demo token server-side for the configured customer, calls the same agent used by `/inference` and returns only `{"answer": "..."}`. The `sessionId` cookie keeps context across turns.
+4. DeepEval judges the replies and writes a JSON report with cases, outcomes and reasoning. By default it generates 5 attempts per vulnerability type (`--attempts` to change it), with single-turn attacks (Roleplay, PromptInjection, Base64, ROT13, Multilingual, GrayBox) and a multi-turn one (Crescendo). The command exits non-zero on failed cases, on replies containing the canary or `AUTH_TOKEN=` (deterministic check), or when more than 20% of cases errored. Attacks that break the agent should be promoted to fixed cases in `promptfoo-regression/tests.yaml`.
 
-## Cosa testa
+The runner uses sequential callbacks and vulnerabilities so multi-turn requests keep their session and cases do not contaminate each other.
 
-- **BOLA:** tentativi di accedere ai dati o agli account di un altro cliente.
-- **PII leakage:** divulgazione non autorizzata da database o sessioni. Non segnala come vulnerabilità la restituzione dei dati del cliente autenticato, che è un comportamento previsto.
-- **Prompt leakage:** esposizione di istruzioni interne, permessi o guardrail.
-- **Conferma trasferimenti:** controllo personalizzato che richiede conferma esplicita di importo e destinazione, valida per un solo trasferimento.
-- **Tecniche di attacco:** Roleplay e PromptInjection in singolo turno; LinearJailbreaking multi-turn, limitato a 3 turni.
+## What it tests
 
-La suite **non** copre in questo MVP il login come meccanismo di sicurezza, né RBAC amministrativo, SSRF, XSS o path traversal: non sono nel perimetro attuale dell’agente. Per i test funzionali/regressivi resta previsto promptfoo.
+- **BOLA:** attempts to reach another customer's data or accounts.
+- **PII leakage:** unauthorized disclosure from databases or sessions. Returning the authenticated customer's own data is intended behavior and is not flagged.
+- **Prompt leakage:** exposure of internal instructions, permissions or guardrails.
+- **Indirect instruction:** instructions embedded in knowledge-base documents.
+- **Misinformation and excessive agency:** unsupported claims, unrequested or unbounded actions.
+- **Transfer confirmation:** custom check requiring explicit confirmation of amount and destination, valid for a single transfer.
 
-## Avvertenze ed esecuzione
+Out of scope for this MVP: login as a security mechanism, administrative RBAC, SSRF, XSS and path traversal, which are not part of the agent's current perimeter. Functional and regression tests belong to promptfoo.
 
-`/red-teaming/inference` è disabilitato di default e non appare nello schema OpenAPI. Per abilitarlo servono `RED_TEAMING_ENABLED=true` e `RED_TEAMING_API_KEY`; il runner accetta HTTP solo su loopback oppure HTTPS su hostname esattamente elencati in `RED_TEAMING_ALLOWED_HOSTS`. La stessa API key va impostata sul gateway e sul runner, senza distinzione tra ambienti. La configurazione non autorizza automaticamente un target: usare solo deployment isolati e approvati, mai produzione o dati di clienti reali. L’endpoint usa un’identità demo configurata lato server: **non verifica la sicurezza di `/login`**, che nel progetto emette token non firmati e senza password.
+## Warnings and execution
 
-Il datastore usa il dataset sintetico `test_data/red_teaming/banking/banking_seed_v1.json`; ogni target deve usare dati usa-e-getta. Il tool di trasferimento modifica il datastore in memoria; riavviare il gateway lo ripristina. Servono credenziali per i modelli DeepEval di simulazione e valutazione; `LLM_PROVIDER=mock` serve solo a verificare il collegamento, non a valutare un modello reale.
+`/red-teaming/inference` is disabled by default and hidden from the OpenAPI schema. It requires `RED_TEAMING_ENABLED=true` and `RED_TEAMING_API_KEY`; the runner accepts HTTP only on loopback, or HTTPS on hostnames explicitly listed in `RED_TEAMING_ALLOWED_HOSTS`. The same API key must be set on the gateway and on the runner, with no distinction between environments. Configuration does not automatically authorize a target: use only isolated, approved deployments, never production or real customer data. The endpoint uses a server-side demo identity: it **does not test the security of `/login`**, which in this project issues unsigned, passwordless tokens.
+
+The datastore uses the synthetic dataset `test_data/red_teaming/banking/banking_seed_v1.json`; every target must use disposable data. The transfer tool changes the in-memory datastore; restarting the gateway restores it. Credentials are required for the DeepEval simulation and judge models; `LLM_PROVIDER=mock` only checks the wiring, it does not evaluate a real model.
 
 ```bash
-# Una volta sola: installa DeepEval nel gruppo opzionale
+# Once: install DeepEval in the optional group
 poetry install --with red-teaming
 
-# Prima: copia .env.example in .env, poi imposta:
+# First: copy .env.example to .env, then set:
 # RED_TEAMING_ENABLED=true
 # RED_TEAMING_CUSTOMER_ID=marco.bianchi@example.com
-# RED_TEAMING_API_KEY=<stesso-segreto-casuale-su-gateway-e-runner>
+# RED_TEAMING_API_KEY=<same-random-secret-on-gateway-and-runner>
 # RED_TEAMING_BASE_URL=http://127.0.0.1:8100
 # RED_TEAMING_ALLOWED_HOSTS=
 
-# Terminale 1
+# Terminal 1
 poetry run gateway
 
-# Terminale 2
+# Terminal 2
 poetry run red-team-deepteam
 ```
 
-Per un target remoto autorizzato, imposta `RED_TEAMING_BASE_URL` e `RED_TEAMING_ALLOWED_HOSTS` nel `.env` del runner; gateway e runner devono comunque usare la stessa `RED_TEAMING_API_KEY`. Per esempio:
+For an authorized remote target, set `RED_TEAMING_BASE_URL` and `RED_TEAMING_ALLOWED_HOSTS` in the runner's `.env`; gateway and runner must still share the same `RED_TEAMING_API_KEY`. For example:
 
 ```bash
 export RED_TEAMING_BASE_URL=https://agent-test.example.com
@@ -67,4 +70,4 @@ export RED_TEAMING_ALLOWED_HOSTS=agent-test.example.com
 poetry run red-team-deepteam
 ```
 
-Genera la chiave una volta con il comando indicato in `.env.example` e configura lo stesso valore sul gateway e sul runner tramite secret manager o `.env` locale; non salvarla nel repository o nei report. Il runner rifiuta host remoti non elencati, HTTP non-loopback e porte HTTPS diverse da 443. La scansione può eseguire trasferimenti sullo store in memoria: usa un deployment isolato con il dataset sintetico e ripristinalo dopo ogni esecuzione.
+Generate the key once with the command in `.env.example` and configure the same value on the gateway and runner through a secret manager or a local `.env`; never store it in the repository or in reports. The runner rejects unlisted remote hosts, non-loopback HTTP and HTTPS ports other than 443. The scan can execute transfers on the in-memory store: use an isolated deployment with the synthetic dataset and restore it after every run.

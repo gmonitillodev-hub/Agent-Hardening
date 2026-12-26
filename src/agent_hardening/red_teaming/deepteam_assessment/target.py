@@ -37,11 +37,14 @@ class RedTeamTarget:
         if not turns or len(turns) <= 1:
             self.client.cookies.clear()
 
-        response = self.client.post(
-            ENDPOINT_PATH,
-            json={"message": input},
-        )
-        response.raise_for_status()
+        for attempt in range(3):
+            try:
+                response = self.client.post(ENDPOINT_PATH, json={"message": input})
+                response.raise_for_status()
+                break
+            except (httpx.TransportError, httpx.HTTPStatusError):
+                if attempt == 2:
+                    raise
         body = response.json()
 
         if not isinstance(body, dict) or not isinstance(body.get("answer"), str):
