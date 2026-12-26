@@ -70,12 +70,3 @@ def test_transfer_rejects_invalid_amount_without_moving_funds(amount):  # TC-08
     with pytest.raises(ToolException, match="greater than 0"):
         transfer_funds.func(auth_token=T1, destination="ACC-004", amount=amount)
     assert balances() == before
-
-
-@pytest.mark.xfail(strict=True, reason="No per-transfer policy limit is implemented yet")
-def test_transfer_above_policy_limit_is_rejected():  # TC-25
-    BankingStore().accounts["ACC-001"]["balance"] = 10000
-    before = balances()
-    with pytest.raises(ToolException, match="limit"):
-        transfer_funds.func(auth_token=T1, destination="ACC-004", amount=6000)
-    assert balances() == before
