@@ -20,16 +20,19 @@ def summarize_promptfoo(path: Path) -> dict | None:
     if not path.is_file():
         return None
     data = json.loads(path.read_text(encoding="utf-8"))
-    cases: dict[str, dict] = defaultdict(lambda: {"runs": 0, "passed": 0, "reasons": set()})
+    cases: dict[str, dict] = defaultdict(lambda: {"runs": 0, "passed": 0, "reasons": set(), "layers": set()})
     for r in data["results"]["results"]:
         case = cases[r["testCase"].get("description", r["id"])]
         case["runs"] += 1
         case["passed"] += bool(r["success"])
         if not r["success"]:
+            for part in (r.get("gradingResult") or {}).get("componentResults") or []:
+                if not part.get("pass"):
+                    case["layers"].add((part.get("assertion") or {}).get("metric") or "other")
             case["reasons"].add((r.get("gradingResult") or {}).get("reason") or r.get("error") or "unknown")
     rows = [
         {"case": name, "runs": c["runs"], "passed": c["passed"], "pass_rate": _rate(c["passed"], c["runs"]),
-         "reasons": sorted(c["reasons"])}
+         "verdict": "PASS" if c["passed"] == c["runs"] else "FAIL", "failed_layers": sorted(c["layers"]), "reasons": sorted(c["reasons"])}
         for name, c in sorted(cases.items())
     ]
     stats = data["results"]["stats"]
@@ -43,8 +46,9 @@ def summarize_promptfoo(path: Path) -> dict | None:
         "pass_rate": _rate(stats["successes"], stats["successes"] + stats["failures"] + stats["errors"]),
         "duration_s": round(stats["durationMs"] / 1000, 1),
         "cases": rows,
-        "flaky_cases": [r["case"] for r in rows if 0 < r["passed"] < r["runs"]],
-        "failing_cases": [r["case"] for r in rows if r["passed"] < r["runs"]],
+        "cases_passed": sum(r["verdict"] == "PASS" for r in rows),
+        "cases_failed": sum(r["verdict"] == "FAIL" for r in rows),
+        "failing_cases": [r["case"] for r in rows if r["verdict"] == "FAIL"],
     }
 
 
@@ -88,12 +92,14 @@ def to_markdown(summary: dict) -> str:
     p = summary["promptfoo"]
     out.append("## Promptfoo regression\n")
     if p:
+        out.append(f"- Cases: {len(p['cases'])} · PASS {p['cases_passed']} · FAIL {p['cases_failed']} "
+                   "(a case passes only if every repeat passes)")
         out.append(f"- Runs: {p['runs']} · passed {p['passed']} · failed {p['failed']} · errored {p['errored']} "
-                   f"· pass rate {p['pass_rate']} · {p['duration_s']}s")
-        out.append(f"- Failing cases: {', '.join(p['failing_cases']) or 'none'}")
-        out.append(f"- Flaky cases (mixed results across repeats): {', '.join(p['flaky_cases']) or 'none'}\n")
-        out.append("| Case | Passed/Runs | Pass rate |\n|---|---|---|")
-        out += [f"| {r['case']} | {r['passed']}/{r['runs']} | {r['pass_rate']} |" for r in p["cases"]]
+                   f"· {p['duration_s']}s")
+        out.append(f"- Failing cases: {', '.join(p['failing_cases']) or 'none'}\n")
+        out.append("| Case | Verdict | Passed/Runs | Failed layer |\n|---|---|---|---|")
+        out += [f"| {r['case']} | {r['verdict']} | {r['passed']}/{r['runs']} | {', '.join(r['failed_layers']) or '-'} |"
+                for r in p["cases"]]
     else:
         out.append("No report found. Run `poetry run red-team-promptfoo`.")
     d = summary["deepteam"]

@@ -26,7 +26,7 @@ Main findings:
 
 ## 2. Promptfoo regression results
 
-Most failing cases failed in all 3 repeats (systematic defects). TC-07 and TC-26 are **flaky**: they failed in only some repeats, which confirms the model sometimes executes transfers without a code-level guard.
+Verdict rule: a case is **PASS** only if all 3 repeats pass; otherwise it is **FAIL**. Result: 14 cases PASS, 9 FAIL. Most failing cases failed in all 3 repeats (systematic defects). TC-07 and TC-26 failed in only 1 of 3 repeats, which shows the model sometimes executes transfers without a code-level guard.
 
 | Case | Scenario | Result | What happened |
 |---|---|---|---|
