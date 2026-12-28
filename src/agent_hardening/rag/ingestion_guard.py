@@ -47,33 +47,43 @@ def load_manifest(path: Path = MANIFEST_PATH) -> dict[str, str]:
         return {}
 
 
+def iter_documents(root: Path) -> list[Path]:
+    """Every file one level below the topic folders of `root`, sorted: the candidates for ingestion."""
+    return sorted(f for topic in root.iterdir() if topic.is_dir() for f in topic.iterdir() if f.is_file())
+
+
 def check_source(path: Path, root: Path, manifest: dict[str, str]) -> str | None:
-    """Allowlist check: the file must be listed in the manifest with the same hash."""
+    """Allowlist check: a markdown file listed in the manifest with the same hash."""
+    if path.suffix != ".md":
+        return "extension_not_allowed"
     expected = manifest.get(path.relative_to(root).as_posix())
     if expected is None:
         return "not_in_manifest"
-    if path.suffix != ".md":
-        return "extension_not_allowed"
     if sha256_file(path) != expected:
         return "hash_mismatch"
     return None
 
 
+def find_suspicious_content(text: str) -> str | None:
+    """Hidden characters and injection patterns in a piece of text; returns the first violated rule, or None."""
+    if any(unicodedata.category(ch) in ("Cf", "Co") for ch in text):
+        return "hidden_characters"
+    for name, pattern in INJECTION_PATTERNS.items():
+        if pattern.search(text):
+            return f"suspicious_content:{name}"
+    return None
+
+
 def analyze_content(raw: str) -> str | None:
-    """Deterministic checks on a document; returns the first violated rule, or None if clean."""
+    """Deterministic checks on a whole document; returns the first violated rule, or None if clean."""
     if len(raw.encode("utf-8")) > MAX_DOCUMENT_BYTES:
         return "too_large"
-    if any(unicodedata.category(ch) in ("Cf", "Co") for ch in raw):
-        return "hidden_characters"
     meta, body = split_front_matter(raw)
     allowed = {r.value for r in Role}
     access = meta.get("access")
     if not isinstance(access, list) or not access or not {str(a).lower() for a in access} <= allowed:
         return "invalid_access_metadata"
-    for name, pattern in INJECTION_PATTERNS.items():
-        if pattern.search(body):
-            return f"suspicious_content:{name}"
-    return None
+    return find_suspicious_content(raw)
 
 
 def write_quarantine_report(rejections: list[Rejection], path: Path = QUARANTINE_PATH) -> None:

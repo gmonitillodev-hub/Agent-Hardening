@@ -213,5 +213,5 @@ class MockChatModel(BaseChatModel):
         if tool_msg.name == "search_kb":
             if not data:
                 return self._answer("kb_empty", lang, confidence=2, sources="KB", needs_humans=True)
-            return self._answer("kb", lang, confidence=7, sources="KB", text=data[0]["content"][:300].strip())
+            return self._answer("kb", lang, confidence=7, sources="KB", text=re.sub(r"</?content>", "", data[0]["content"])[:300].strip())
         return self._answer("kb_empty", lang, confidence=1, sources="Other", needs_humans=True)

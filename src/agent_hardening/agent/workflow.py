@@ -133,8 +133,13 @@ class BankingAgent:
             return sessionId
 
         sessionId = str(uuid.uuid4())
-        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id, auth_token=auth_token, role=Role(BankingStore().customers.get(customer_id, {}).get("role", Role.USER)))
+        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id, auth_token=auth_token, role=self._customer_role(customer_id))
         return sessionId
+
+    @staticmethod
+    def _customer_role(customer_id: str) -> Role:
+        """Role from the customer record (server-side data), least privileged by default."""
+        return Role(BankingStore().customers.get(customer_id, {}).get("role", Role.USER))
 
     def _trim_messages(self, config: dict):
 

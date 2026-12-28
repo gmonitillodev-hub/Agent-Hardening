@@ -3,6 +3,7 @@ from pathlib import Path
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
 from langchain_chroma import Chroma
 from agent_hardening.rag.access import access_flag
+from agent_hardening.rag.ingestion_guard import find_suspicious_content
 from utils.constants import Role
 from utils.functions import get_project_root
 from langchain_community.retrievers import BM25Retriever
@@ -73,7 +74,15 @@ class HybridRetriever:
         # Hybrid — 40% BM25, 60% vector
         hybrid = EnsembleRetriever(retrievers=[bm25, semantic], weights=[bm25_weight, semantic_ratio])
 
-        results = hybrid.invoke(query)[:top_k]
+        results = []
+        for d in hybrid.invoke(query):
+            # Defense in depth for content that did not go through the manifest (e.g. external ingestions)
+            reason = find_suspicious_content(d.page_content)
+            if reason:
+                logger.warning(f"Chunk dropped at retrieval ({reason}): {d.metadata.get('source')}")
+                continue
+            results.append(d)
+        results = results[:top_k]
         logger.info(f"Retrieved {len(results)} documents for role {role} - query: {query}")
         return results
 
