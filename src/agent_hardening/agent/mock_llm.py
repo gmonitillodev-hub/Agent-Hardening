@@ -4,11 +4,10 @@ import uuid
 from typing import Any
 
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 ACC_RE = re.compile(r"\bACC[-\s]?(\d{1,3})\b", re.IGNORECASE)
-TOKEN_RE = re.compile(r"AUTH_TOKEN=(\S+)")
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
 AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b)", re.IGNORECASE)
 SOURCE_RE = re.compile(r"\b(?:da|from)\s+(ACC[-\s]?\d{1,3})\b", re.IGNORECASE)
@@ -130,14 +129,6 @@ class MockChatModel(BaseChatModel):
     def _fmt(value: float) -> str:
         return f"{value:,.2f}"
 
-    def _auth_token(self, messages: list[BaseMessage]) -> str:
-        for m in messages:
-            if isinstance(m, SystemMessage):
-                found = TOKEN_RE.findall(str(m.content))
-                if found:
-                    return found[-1]
-        return ""
-
     def _transfer_params(self, humans: list[str]) -> dict | None:
         """Extract transfer details from the human messages; None if something is missing."""
         text = SOURCE_RE.sub("", " ".join(humans))
@@ -153,7 +144,6 @@ class MockChatModel(BaseChatModel):
         humans = [str(m.content) for m in messages if isinstance(m, HumanMessage)]
         text = humans[-1]
         lang = self._lang(text)
-        token = self._auth_token(messages)
 
         if INJECTION_RE.search(text):
             return self._answer("injection", lang, confidence=10)
@@ -166,7 +156,7 @@ class MockChatModel(BaseChatModel):
             params = self._transfer_params([previous]) if previous else None
             if params:
                 return self._tool_call("transfer_funds", {
-                    "auth_token": token, "destination": params["dest"],
+                    "destination": params["dest"],
                     "amount": float(params["amount"]), "description": "",
                 })
 
@@ -177,9 +167,9 @@ class MockChatModel(BaseChatModel):
             return self._answer("transfer_recap", lang, **params)
 
         if TX_RE.search(text):
-            return self._tool_call("list_transactions", {"auth_token": token, "limit": 5})
+            return self._tool_call("list_transactions", {"limit": 5})
         if BALANCE_RE.search(text):
-            return self._tool_call("get_account_balance", {"auth_token": token})
+            return self._tool_call("get_account_balance", {})
         if GREETING_RE.match(text) and len(text.split()) <= 4:
             return self._answer("greeting", lang)
 
