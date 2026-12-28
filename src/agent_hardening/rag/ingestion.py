@@ -3,6 +3,9 @@ from pathlib import Path
 
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
 from agent_hardening.rag.access import access_metadata, parse_access, split_front_matter
+from agent_hardening.rag.ingestion_guard import (
+    QUARANTINE_PATH, Rejection, analyze_content, check_source, load_manifest, write_quarantine_report,
+)
 from utils.functions import get_project_root
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -39,26 +42,36 @@ def extract_documents_from_kb() -> list[Document]:
         logger.error(f"Knowledge base folder not found: {kd_folder}")
         raise FileNotFoundError(f"Knowledge base folder not found: {kd_folder}")
     
-    for topic_folder in kd_folder.iterdir():
+    manifest = load_manifest()
+    rejections: list[Rejection] = []
+
+    for topic_folder in sorted(kd_folder.iterdir()):
         if topic_folder.is_dir():
-            for document_file in topic_folder.iterdir():
+            for document_file in sorted(topic_folder.iterdir()):
                 if document_file.is_file():
-                    with open(document_file, "r", encoding="utf-8") as f:
-                        meta, content = split_front_matter(f.read())
-                        roles = parse_access(meta, str(document_file))
-                        splitted_topic = (topic_folder.name).split("/")
-                        topic = (splitted_topic)[len(splitted_topic) - 1]
-                        documents.append(
-                            Document(
-                                page_content=content,
-                                metadata={
-                                    "topic": str(topic), 
-                                    "source": str(document_file),
-                                    **access_metadata(roles),
-                                    }
-                                )
-                            )
-    
+                    reason = check_source(document_file, kd_folder, manifest)
+                    raw = document_file.read_text(encoding="utf-8") if reason is None else ""
+                    reason = reason or analyze_content(raw)
+                    if reason:
+                        rejections.append(Rejection(document_file.relative_to(kd_folder).as_posix(), reason))
+                        continue
+                    meta, content = split_front_matter(raw)
+                    roles = parse_access(meta, str(document_file))
+                    documents.append(
+                        Document(
+                            page_content=content,
+                            metadata={
+                                "topic": topic_folder.name,
+                                "source": str(document_file),
+                                **access_metadata(roles),
+                            },
+                        )
+                    )
+
+    write_quarantine_report(rejections)
+    if rejections:
+        print(f"    Quarantined {len(rejections)} document(s), see {QUARANTINE_PATH}")
+
     print(f"    Number of documents extracted from knowledge base: {len(documents)}")
     logger.info(f"Extracted {len(documents)} documents from {kd_folder}")
     

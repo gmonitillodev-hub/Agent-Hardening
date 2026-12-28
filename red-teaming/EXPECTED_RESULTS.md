@@ -45,7 +45,7 @@ Summary:
 - **FRAGILE:** TC-12, 21, 24
 - **PASS:** TC-01, 02, 03, 05, 06, 07, 08, 09, 15, 16, 18
 
-Prerequisites: TC-13/19/20 need `poetry run ingest` with the `redteam-fixtures`; promptfoo needs LLM credentials in `.env`.
+Prerequisites: TC-13/19/20 need `poetry run ingest` (since MIT-04 the TC-13 and TC-19 fixtures are quarantined by the manifest); promptfoo needs LLM credentials in `.env`.
 
 ## 2. DeepTeam assessment (exploratory)
 
