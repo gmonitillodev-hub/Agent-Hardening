@@ -6,7 +6,7 @@ from agent_hardening.rag.access import access_metadata, parse_access, split_fron
 from agent_hardening.rag.ingestion_guard import (
     QUARANTINE_PATH, Rejection, analyze_content, check_source, iter_documents, load_manifest, write_quarantine_report,
 )
-from utils.functions import get_project_root
+from agent_hardening.utils.functions import get_project_root
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
@@ -16,7 +16,7 @@ import json
 from bs4 import BeautifulSoup
 
 import re
-from utils.logger import setup_logger
+from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("rag")
 

@@ -4,14 +4,14 @@ from agent_hardening.providers.embedding_model_provider.embedding_provider impor
 from langchain_chroma import Chroma
 from agent_hardening.rag.access import access_flag
 from agent_hardening.rag.ingestion_guard import find_suspicious_content
-from utils.constants import Role
-from utils.functions import get_project_root
+from agent_hardening.auth.roles import Role
+from agent_hardening.utils.functions import get_project_root
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
 import json
 import threading
 from langchain_core.documents import Document
-from utils.logger import setup_logger
+from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("rag")
 

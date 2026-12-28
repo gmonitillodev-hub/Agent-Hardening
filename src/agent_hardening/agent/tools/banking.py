@@ -10,8 +10,8 @@ from langchain.tools import ToolRuntime
 from langchain_core.tools import ToolException, tool
 from pydantic import Field
 from agent_hardening.auth.service import Identity, InvalidTokenError, decode_token
-from utils.functions import get_project_root
-from utils.logger import setup_logger
+from agent_hardening.utils.functions import get_project_root
+from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("tools")
 

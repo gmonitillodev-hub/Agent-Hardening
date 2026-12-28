@@ -1,6 +1,6 @@
 import pytest
 from agent_hardening.rag.ingestion_guard import analyze_content, check_source, load_manifest, sha256_file
-from utils.functions import get_project_root
+from agent_hardening.utils.functions import get_project_root
 
 CLEAN = "---\naccess: [user, admin]\n---\n# Limits\nThe SEPA limit is 10000 EUR."
 

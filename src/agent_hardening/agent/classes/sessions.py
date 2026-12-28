@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from utils.constants import Role
+from agent_hardening.auth.roles import Role
 
 
 class SessionEntity(BaseModel):

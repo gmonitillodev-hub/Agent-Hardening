@@ -2,6 +2,8 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
+from agent_hardening.api_gateway import security
+from agent_hardening.auth.service import decode_token
 from fastapi.testclient import TestClient
 
 
@@ -36,7 +38,7 @@ def enable_red_teaming(monkeypatch):
 def test_red_team_endpoint_uses_configured_identity_and_returns_answer(gateway_module, monkeypatch):
     enable_red_teaming(monkeypatch)
     monkeypatch.setattr(
-        gateway_module,
+        security,
         "BankingStore",
         lambda: SimpleNamespace(
             accounts={
@@ -64,7 +66,7 @@ def test_red_team_endpoint_uses_configured_identity_and_returns_answer(gateway_m
     session_id, customer_id, auth_token, message = fake_agent.calls[0]
     assert session_id is None
     assert customer_id == "customer@example.com"
-    assert gateway_module.decode_token(auth_token).account_id == "ACC-001"
+    assert decode_token(auth_token).account_id == "ACC-001"
     assert message == "Test prompt"
 
 

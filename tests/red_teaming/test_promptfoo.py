@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from agent_hardening.red_teaming.promptfoo_regression import provider
 
 
-REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_cases_are_defined_in_a_single_native_file():

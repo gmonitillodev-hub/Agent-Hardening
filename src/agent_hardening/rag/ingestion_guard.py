@@ -7,9 +7,9 @@ from pathlib import Path
 
 import yaml
 from agent_hardening.rag.access import split_front_matter
-from utils.constants import Role
-from utils.functions import get_project_root
-from utils.logger import setup_logger
+from agent_hardening.auth.roles import Role
+from agent_hardening.utils.functions import get_project_root
+from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("rag")
 
