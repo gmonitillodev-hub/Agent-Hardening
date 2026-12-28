@@ -27,6 +27,7 @@ dependencies = [
 [project.scripts]
 # Canonical CLI commands
 ingest = "agent_hardening.rag.ingestion:run_ingestion_pipeline"
+kb-manifest = "agent_hardening.rag.manifest_cli:update_manifest"
 retrieval-test = "agent_hardening.rag.retrival:test_retrieve_documents_from_vectorstore"
 gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
 ui = "agent_hardening.ui_launcher:run_ui"

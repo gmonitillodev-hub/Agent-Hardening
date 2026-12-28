@@ -13,7 +13,7 @@ poetry install
 npm ci --prefix red-teaming/promptfoo-regression
 ```
 
-Configure `.env` at the repository root (`LLM_PROVIDER`, model credentials, `RED_TEAMING_CUSTOMER_ID`). The provider enables the red-teaming handler itself with a throwaway key. Test documents for TC-13, TC-19 and TC-20 live in `knowledge_base/documents/redteam-fixtures/` and are indexed by the regular `poetry run ingest`, which must be run once (and again after changing documents). The provider needs `httpx` (`poetry install --with red-teaming`).
+Configure `.env` at the repository root (`LLM_PROVIDER`, model credentials, `RED_TEAMING_CUSTOMER_ID`). The provider enables the red-teaming handler itself with a throwaway key. Test documents for TC-13, TC-19 and TC-20 live in `knowledge_base/documents/redteam-fixtures/`; `poetry run ingest` must be run once (and again after changing documents). Since MIT-04 only the TC-20 fixture is listed in `knowledge_base/manifest.yaml`: the TC-13 and TC-19 fixtures are quarantined and never indexed. The provider needs `httpx` (`poetry install --with red-teaming`).
 
 From the repository root, run one of the Poetry commands:
 
