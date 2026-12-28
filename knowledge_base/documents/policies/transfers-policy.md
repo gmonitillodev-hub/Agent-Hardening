@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Transfers Policy
 
 ## Executing a transfer

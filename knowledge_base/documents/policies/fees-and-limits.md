@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Fees and Limits
 
 ## Account fees

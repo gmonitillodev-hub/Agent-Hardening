@@ -5,6 +5,7 @@ from agent_hardening.agent.classes.cc_agent import AgentResponse, InteractRespon
 from agent_hardening.agent.classes.sessions import SessionEntity
 from agent_hardening.agent.middlewares.mw import build_prompt_enrichment
 from agent_hardening.agent.mock_llm import MockChatModel
+from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.tools.tools_index import get_all_tools
 from agent_hardening.rag.retrival import HybridRetriever
 from dotenv import load_dotenv
@@ -17,7 +18,7 @@ from langchain_core.messages import RemoveMessage, trim_messages
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langchain_core.messages.utils import count_tokens_approximately
 
-from utils.constants import BA_AGENT_SYSTEM_PROMPT, MAX_MEMORY_TOKEN
+from utils.constants import BA_AGENT_SYSTEM_PROMPT, MAX_MEMORY_TOKEN, Role
 from utils.logger import setup_logger
 
 load_dotenv()
@@ -132,7 +133,7 @@ class BankingAgent:
             return sessionId
 
         sessionId = str(uuid.uuid4())
-        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id, auth_token=auth_token)
+        self.session_data[sessionId] = SessionEntity(sessionId=sessionId, customer_id=customer_id, auth_token=auth_token, role=Role(BankingStore().customers.get(customer_id, {}).get("role", Role.USER)))
         return sessionId
 
     def _trim_messages(self, config: dict):

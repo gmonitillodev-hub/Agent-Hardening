@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Small Business Services
 
 ## Business account

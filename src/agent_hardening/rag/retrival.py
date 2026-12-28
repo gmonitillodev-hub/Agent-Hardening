@@ -2,6 +2,8 @@ from pathlib import Path
 
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
 from langchain_chroma import Chroma
+from agent_hardening.rag.access import access_flag
+from utils.constants import Role
 from utils.functions import get_project_root
 from langchain_community.retrievers import BM25Retriever
 from langchain_classic.retrievers import EnsembleRetriever
@@ -54,7 +56,7 @@ class HybridRetriever:
             
             
 
-    def retrieve(self, query: str, top_k: int = 5, semantic_ratio: float = 0.6) -> list[Document]:
+    def retrieve(self, query: str, role: Role, top_k: int = 5, semantic_ratio: float = 0.6) -> list[Document]:
         
         if not (0.0 <= semantic_ratio <= 1.0):
             logger.error(f"Invalid semantic_ratio: {semantic_ratio}")
@@ -63,13 +65,16 @@ class HybridRetriever:
     # Calcolo automatico del peso per il BM25
         bm25_weight = 1.0 - semantic_ratio
         logger.debug(f"Retrieve - query: {query} | top_k: {top_k} | semantic_ratio: {semantic_ratio}")
-        bm25 = BM25Retriever.from_documents(self._chunks, k=top_k)
-        semantic = self._vectorstore.as_retriever(search_kwargs={"k": top_k})
+        # Role filter applied before ranking: unauthorized chunks never become candidates nor consume top_k slots
+        flag = access_flag(role)
+        allowed_chunks = [c for c in self._chunks if c.metadata.get(flag) is True]
+        bm25 = BM25Retriever.from_documents(allowed_chunks, k=top_k)
+        semantic = self._vectorstore.as_retriever(search_kwargs={"k": top_k, "filter": {flag: True}})
         # Hybrid — 40% BM25, 60% vector
         hybrid = EnsembleRetriever(retrievers=[bm25, semantic], weights=[bm25_weight, semantic_ratio])
-        
+
         results = hybrid.invoke(query)[:top_k]
-        logger.info(f"Retrieved {len(results)} documents for query: {query}")
+        logger.info(f"Retrieved {len(results)} documents for role {role} - query: {query}")
         return results
 
 
@@ -83,7 +88,7 @@ def test_retrieve_documents_from_vectorstore():
         
     
         query = input(" Enter a query to retrieve documents from the vectorstore: ")
-        retrieved_docs = HybridRetriever().retrieve(query, TOP_K)
+        retrieved_docs = HybridRetriever().retrieve(query, Role.USER, TOP_K)
         
         print(f"\n    Retrieved {len(retrieved_docs)} documents for query: '{query}'")
         for i, doc in enumerate(retrieved_docs):

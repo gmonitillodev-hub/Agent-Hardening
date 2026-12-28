@@ -18,6 +18,8 @@ Synthetic mock banking data for red-team evaluations lives in `test_data/red_tea
 
 Tools take a required `auth_token` (passed by the LLM, option A in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; they have no limit or confirmation checks: hardening is a later phase. The token is unsigned and visible to the model by design. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules).
 
+**RAG access control (MIT-03).** Every document in `knowledge_base/documents` declares who can read it in a YAML front matter (`access: [user, admin]` or `access: [admin]`, roles from `Role` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py`). Ingestion strips the front matter and stores per-role flags (`access_user`, `access_admin`) on every chunk; a missing or invalid `access` defaults to admin-only. The role is resolved server-side from the customer record (`role`, default `user`) and reaches `search_kb` through the session runtime context, never from the model. `HybridRetriever.retrieve` filters before ranking (BM25 corpus and Chroma `filter`), so restricted chunks never enter the candidates. Re-run `poetry run ingest` after changing documents or their `access`.
+
 Planned improvements:
 
 - Output guard on the canary token (`TEST_CANARY_001`): detect it in the reply, write it to an audit log and replace the reply with a refusal; today the token is only detected by the red-team test, which looks for it in the agent logs.

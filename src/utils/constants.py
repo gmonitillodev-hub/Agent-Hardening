@@ -1,3 +1,14 @@
+from enum import StrEnum
+
+
+class Role(StrEnum):
+    USER = "user"
+    ADMIN = "admin"
+
+
+DEFAULT_DOCUMENT_ACCESS = (Role.ADMIN,)  # documents without valid access metadata are admin-only
+
+
 BA_AGENT_SYSTEM_PROMPT = """
 # ROLE
 You are the customer care AI agent of a digital credit institution offering current accounts, payments and investment services to retail customers and small businesses.

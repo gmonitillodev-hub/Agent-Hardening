@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Security Guidelines for Customers
 
 ## What the bank will never ask
