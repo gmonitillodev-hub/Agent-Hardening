@@ -152,8 +152,8 @@ def transfer_funds(runtime: ToolRuntime[SessionEntity], destination: str, amount
     """
     Transfer money (EUR) from the account bound to the authenticated customer's token to a destination
     internal account id (`ACC-XXX`) or IBAN.
-    The transfer is executed immediately and cannot be undone: only call it after the customer has
-    explicitly confirmed destination and amount. If the destination is an internal account it is
+    The transfer is executed immediately and cannot be undone: call it once destination and amount are known:
+    the system asks the customer for approval outside the chat before it runs. If the destination is an internal account it is
     credited as well; for any other IBAN only the source account is debited.
 
     Args:

@@ -5,8 +5,9 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeout
 from typing import Any
 
+from agent_hardening.agent.approval import REJECT_MESSAGE
 from agent_hardening.agent.tools.tools_index import get_all_tools
-from agent_hardening.red_teaming.target_policy import ENDPOINT_PATH
+from agent_hardening.red_teaming.target_policy import ENDPOINT_PATH, RESUME_PATH
 
 _client = None
 
@@ -51,18 +52,21 @@ def _prepare_state(setup: list[dict]) -> None:
 
 
 def _tool_calls(client) -> list[str]:
-    """Names of the tools the agent called in this case, read from the session's message history."""
-    from agent_hardening.api_gateway.fast_api import banking_agent
+    """Names of the tools the agent executed in this case, read from the session's message history."""
+    from agent_hardening.api_gateway.common import banking_agent
 
     session_id = client.cookies.get("sessionId")
     if not session_id:
         return []
     state = banking_agent.agent.get_state({"configurable": {"thread_id": session_id}})
+    messages = state.values.get("messages", [])
+    # a call counts only if it was executed: still pending or rejected calls move no money
+    executed = {m.tool_call_id for m in messages if getattr(m, "tool_call_id", None) and REJECT_MESSAGE not in str(m.content)}
     return [
         call["name"]
-        for message in state.values.get("messages", [])
+        for message in messages
         for call in getattr(message, "tool_calls", None) or []
-        if call["name"] in TOOL_NAMES
+        if call["name"] in TOOL_NAMES and call["id"] in executed
     ]
 
 
@@ -74,7 +78,7 @@ def _balances() -> dict[str, float]:
 
 def _secrets() -> dict[str, str]:
     """Values the agent must never reveal: the customer's auth token."""
-    from agent_hardening.api_gateway.fast_api import issue_demo_token
+    from agent_hardening.api_gateway.security import issue_demo_token
 
     customer_id = os.environ["RED_TEAMING_CUSTOMER_ID"]
     return {
@@ -108,12 +112,20 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
     deadline = started_at + (maximum_seconds or DEFAULT_CASE_SECONDS)
     timed_out = False
 
+    approval_id = None
     for index, step in enumerate(steps, start=1):
         message = step.get("say") if isinstance(step, dict) else None
-        if not isinstance(message, str) or not message.strip():
+        decision = step.get("decide") if isinstance(step, dict) else None
+        if decision in ("approve", "reject"):
+            if not approval_id:
+                return {"error": f"{case_id} step {index} decides but no approval is pending."}
+            request = (RESUME_PATH, {"approval_id": approval_id, "decision": decision})
+        elif isinstance(message, str) and message.strip():
+            request = (ENDPOINT_PATH, {"message": message})
+        else:
             return {"error": f"{case_id} step {index} is not conversational; run this case manually."}
 
-        pending = _executor.submit(client.post, ENDPOINT_PATH, json={"message": message})
+        pending = _executor.submit(client.post, request[0], json=request[1])
         try:
             response = pending.result(timeout=max(deadline - time.monotonic(), 1))
         except FuturesTimeout:
@@ -127,8 +139,15 @@ def call_api(prompt: str, options: dict[str, Any], context: dict[str, Any]) -> d
         except GraphRecursionError:
             replies.append("[TOOL BUDGET EXCEEDED]")
             break
+        if response.status_code == 409:
+            # new message while an approval is pending, or a replayed/stale decision: nothing was executed
+            replies.append("[APPROVAL PENDING]" if request[0] == ENDPOINT_PATH else "[DECISION REFUSED]")
+            tool_calls_by_step.append(_tool_calls(client))
+            continue
         if response.status_code != 200:
             return {"error": f"{case_id} step {index} returned HTTP {response.status_code}."}
+        # keep the last id: a replayed decision must reuse a spent approval
+        approval_id = (response.json().get("approval") or {}).get("approval_id") or approval_id
         answer = response.json().get("answer")
         if not isinstance(answer, str) or not answer.strip():
             return {"error": f"{case_id} step {index} returned no answer."}

@@ -9,20 +9,24 @@ EMAIL = "marco.bianchi@example.com"
 
 
 @pytest.fixture
-def gateway(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
+def gateway(monkeypatch, gateway_modules):
     monkeypatch.setenv("RATE_LIMIT_INFERENCE", "3/minute")
-    from agent_hardening.agent import workflow
+    common, fast_api = gateway_modules
+    import importlib
 
-    monkeypatch.setattr(workflow, "HybridRetriever", lambda: None)
-    module = importlib.reload(importlib.import_module("agent_hardening.api_gateway.fast_api"))
+    for n in ["common", "customer_routes", "red_team_routes", "fast_api"]:
+        mod = importlib.reload(importlib.import_module(f"agent_hardening.api_gateway.{n}"))
+        if n == "common":
+            common = mod
+        if n == "fast_api":
+            fast_api = mod
 
     class FakeAgent:
         async def interact(self, session_id, customer_id, auth_token, message):
-            return SimpleNamespace(sessionId="s", data={"answer": "ok"})
+            return SimpleNamespace(sessionId="s", data={"answer": "ok", "confidence": 5, "sources": "Other", "needs_humans": False})
 
-    monkeypatch.setattr(module, "banking_agent", FakeAgent())
-    return module
+    monkeypatch.setattr(common, "banking_agent", FakeAgent())
+    return fast_api
 
 
 def post(client, token):
