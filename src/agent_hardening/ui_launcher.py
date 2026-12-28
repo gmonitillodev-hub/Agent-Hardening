@@ -2,7 +2,7 @@ import os
 import subprocess
 import sys
 
-from utils.functions import get_project_root
+from agent_hardening.utils.functions import get_project_root
 
 
 def run_ui():

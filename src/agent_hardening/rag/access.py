@@ -1,8 +1,10 @@
 import re
 
 import yaml
-from utils.constants import DEFAULT_DOCUMENT_ACCESS, Role
-from utils.logger import setup_logger
+from agent_hardening.auth.roles import Role
+from agent_hardening.utils.logger import setup_logger
+
+DEFAULT_DOCUMENT_ACCESS = (Role.ADMIN,)  # documents without valid access metadata are admin-only
 
 logger = setup_logger("rag")
 

@@ -1,76 +1,25 @@
-import hmac
 import os
 
 import uvicorn
 
-from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.classes.cc_agent import InteractResponse
 from agent_hardening.agent.workflow import BankingAgent
-from agent_hardening.auth.service import InvalidTokenError, decode_token, issue_token
-from fastapi import Cookie, FastAPI, Header, HTTPException, Response
-
-from pydantic import BaseModel, Field
-from utils.logger import setup_logger
+from agent_hardening.api_gateway.rate_limit import build_limiter, inference_rate_limit, rate_limit_handler
+from agent_hardening.api_gateway.schemas import InferenceRequest, LoginRequest, RedTeamInferenceRequest, RedTeamInferenceResponse
+from agent_hardening.api_gateway.security import issue_demo_token, red_teaming_is_enabled, require_customer
+from agent_hardening.utils.logger import setup_logger
+from fastapi import Cookie, FastAPI, Header, HTTPException, Request, Response
+from slowapi.errors import RateLimitExceeded
 
 logger = setup_logger("agent")
 
-
-class InferenceRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=2000)
-
-
-class RedTeamInferenceRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=10000)
-
-
-class LoginRequest(BaseModel):
-    customer_id: str = Field(min_length=1)
-    account_id: str | None = None
-
-
-class RedTeamInferenceResponse(BaseModel):
-    answer: str
-
+limiter = build_limiter()
 
 agent_gateway = FastAPI()
+agent_gateway.state.limiter = limiter
+agent_gateway.add_exception_handler(RateLimitExceeded, rate_limit_handler)
 
 banking_agent = BankingAgent()
-
-
-def require_customer(authorization: str | None) -> tuple[str, str]:
-    """Decode the `Authorization: Bearer <auth_token>` header; returns (customer_id, auth_token). The identity never comes from the LLM."""
-    scheme, _, token = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
-        raise HTTPException(status_code=401, detail="Missing bearer auth token.")
-    try:
-        return decode_token(token).customer_id, token.strip()
-    except InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid auth token.")
-
-
-def issue_demo_token(customer_id: str, account_id: str | None = None) -> str:
-    customer_id = customer_id.strip()
-    accounts = [a for a in BankingStore().accounts.values() if a["customer_id"] == customer_id]
-    if not accounts:
-        raise HTTPException(status_code=401, detail="Unknown customer.")
-    selected_account = (account_id or accounts[0]["account_id"]).strip().upper()
-    if selected_account not in {a["account_id"] for a in accounts}:
-        raise HTTPException(status_code=401, detail="Account does not belong to the customer.")
-    return issue_token(customer_id, selected_account)
-
-
-def red_teaming_is_enabled(authorization: str | None) -> bool:
-    if os.getenv("RED_TEAMING_ENABLED", "").lower() != "true":
-        return False
-
-    expected_key = os.getenv("RED_TEAMING_API_KEY", "").strip()
-    scheme, _, supplied_key = (authorization or "").partition(" ")
-    if not expected_key or scheme.lower() != "bearer" or not supplied_key.strip():
-        return False
-    return hmac.compare_digest(
-        expected_key.encode("utf-8"),
-        supplied_key.strip().encode("utf-8"),
-    )
 
 
 async def interact_with_agent(
@@ -114,7 +63,9 @@ async def system_info():
 
 
 @agent_gateway.post('/inference')
+@limiter.limit(inference_rate_limit)
 async def chat_inference(
+    request: Request,
     payload: InferenceRequest,
     response: Response,
     sessionId: str | None = Cookie(None),

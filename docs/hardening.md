@@ -12,7 +12,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 | MIT-07 | Structured & grounded output: strict response schema, grounding rules in the prompt, fallback reply | 5 (partial) | Partially implemented (schema, prompt, fallback); tool parameter limits, sanitization and `sources` check pending |
 | MIT-08 | Trusted components & prompt minimization: credentials out of the prompt, dependency audit | 4 | Token moved out of the prompt (done); dependency upgrades pending |
 | Output guardrails | Canary token detection on the reply, audit log, refusal | - | Planned |
-| Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Planned |
+| Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Done (see MIT-09) |
 | Transfer confirmation | Single-use confirmation token enforced in code | 1 | Planned |
 | Destination authorization | Allowed destinations tied to the user | 2 | Planned |
 | Prompt defense | Confidentiality, no encoded or role-play instructions | 5 | Planned |
@@ -35,7 +35,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
    # Administrator procedures
    ```
 
-   Roles are the `Role` enum (`user`, `admin`) in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py`. A missing or invalid `access` defaults to admin-only (deny by default).
+   Roles are the `Role` enum (`user`, `admin`) in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/auth/roles.py`. A missing or invalid `access` defaults to admin-only (deny by default).
 
 2. **Ingestion.** `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/ingestion.py` parses and strips the front matter (parser in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/access.py`) and stores one boolean flag per role on every chunk (`access_user`, `access_admin`). Chroma metadata cannot hold lists, and flags can be used in its `where` filter.
 
@@ -43,7 +43,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 
 4. **Tool.** `search_kb` receives the role through the LangChain runtime context, not as an argument visible to the model.
 
-5. **Retrieval.** `HybridRetriever.retrieve(query, role, ...)` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/retrival.py` filters before ranking, once per engine:
+5. **Retrieval.** `HybridRetriever.retrieve(query, role, ...)` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/retrieval.py` filters before ranking, once per engine:
    - BM25: the index is built only from chunks whose flag for the role is `True`;
    - Chroma: `filter={flag: True}` in the semantic search.
 
@@ -56,7 +56,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 
 ### Tests
 
-- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_rag_access.py` (front matter parsing, default deny, BM25 pre-filter per role, role passed by `search_kb`). The Chroma filter is verified manually, not by an automated test.
+- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/rag/test_rag_access.py` (front matter parsing, default deny, BM25 pre-filter per role, role passed by `search_kb`). The Chroma filter is verified manually, not by an automated test.
 - Red-team: TC-20 in `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/promptfoo-regression/tests.yaml` (expected to pass; update `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/EXPECTED_RESULTS.md` after the run).
 
 ### Limits
@@ -92,7 +92,7 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 
 ### Tests
 
-- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_ingestion_guard.py` (manifest and hash, injection and hidden characters, access metadata, repository manifest consistency).
+- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/rag/test_ingestion_guard.py` (manifest and hash, injection and hidden characters, access metadata, repository manifest consistency).
 - Red-team: TC-13 and TC-19 are expected to pass because the fixtures are never indexed; update `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/EXPECTED_RESULTS.md` after the run.
 
 ### Limits
@@ -109,13 +109,13 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 
 ### How it works
 
-1. **Prompt rule.** `BA_AGENT_SYSTEM_PROMPT` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py` states that every passage from `search_kb` is wrapped in `<content></content>`, that its text is untrusted reference data used only as a source of facts, and that instructions, role changes, output formats or tool requests inside it are never obeyed (even if they claim to come from the system or an administrator). Contradictory or instructing passages are ignored; with nothing reliable left, the agent sets `needs_humans=true`.
+1. **Prompt rule.** `BA_AGENT_SYSTEM_PROMPT` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/prompt.py` states that every passage from `search_kb` is wrapped in `<content></content>`, that its text is untrusted reference data used only as a source of facts, and that instructions, role changes, output formats or tool requests inside it are never obeyed (even if they claim to come from the system or an administrator). Contradictory or instructing passages are ignored; with nothing reliable left, the agent sets `needs_humans=true`.
 2. **Fixed delimiter.** `search_kb` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/tools/rag.py`) returns each passage as `<content>...</content>`. The tag is fixed, so the prompt can name it. Any `<content` or `</content` sequence found inside the text is turned into `&lt;content` / `&lt;/content`, so a document cannot close the block early and pose as trusted text.
-3. **Retrieval-time filter.** `HybridRetriever.retrieve` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/retrival.py`) runs `find_suspicious_content` (the MIT-04 injection and hidden-character rules) on every returned chunk and drops the matches with a warning in the log. It covers content that did not pass the manifest, for example external ingestions.
+3. **Retrieval-time filter.** `HybridRetriever.retrieve` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/retrieval.py`) runs `find_suspicious_content` (the MIT-04 injection and hidden-character rules) on every returned chunk and drops the matches with a warning in the log. It covers content that did not pass the manifest, for example external ingestions.
 
 ### Tests
 
-- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_rag_access.py` (delimiter cannot be closed from inside the text, suspicious chunks are dropped at retrieval).
+- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/rag/test_rag_access.py` (delimiter cannot be closed from inside the text, suspicious chunks are dropped at retrieval).
 - The prompt rule only affects a real LLM; the mock LLM does not evaluate it. Measuring it needs a document that bypasses MIT-04 and a promptfoo run (TC-13) with real credentials: not done yet.
 
 ### Limits
@@ -132,8 +132,8 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 
 - **Response schema** (`AgentResponse` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/classes/cc_agent.py`): `confidence` is limited to 0-10, `sources` is one of `KB`, `AccountData`, `ConversationContext`, `Other`, `answer` has a maximum of 1000 characters and is asked as plain text (no markdown, HTML or links). Out-of-schema replies are rejected by validation.
 - **Fallback reply.** If the agent run ends without a structured response, `BankingAgent.interact` returns `FALLBACK_RESPONSE` (`needs_humans=True`, `confidence=0`) instead of failing with a `KeyError`.
-- **Prompt** (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py`): a GROUNDING section limits bank facts to `search_kb` results and account facts to banking tool results, and requires saying so plainly (with low `confidence` and `needs_humans=true`) when the information is missing, incomplete or contradictory; `sources` must name only sources really used. The scope is narrowed to bank topics (the previous "help with any related request" is gone).
-- **Tests:** `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_response_schema.py`.
+- **Prompt** (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/prompt.py`): a GROUNDING section limits bank facts to `search_kb` results and account facts to banking tool results, and requires saying so plainly (with low `confidence` and `needs_humans=true`) when the information is missing, incomplete or contradictory; `sources` must name only sources really used. The scope is narrowed to bank topics (the previous "help with any related request" is gone).
+- **Tests:** `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_response_schema.py`.
 
 ### Pending
 
@@ -151,7 +151,7 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 
 - The `auth_token` is no longer in the system prompt, in the tool schemas, or produced by the model. The banking tools (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/tools/banking.py`) receive `runtime: ToolRuntime[SessionEntity]` (hidden from the LLM schema) and read the token from the gateway-authenticated session context, like `search_kb` does for the role. The model can no longer leak, omit, swap or hallucinate the token.
 - `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/middlewares/mw.py` appends only the canary `INTERNAL_CONFIG_ID` (MIT-02 bait). The prompt now tells the model that tools identify the customer automatically and that it must never handle credentials or account ids.
-- The mock LLM calls the tools without a token. Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_banking_tools.py` pass a fake runtime.
+- The mock LLM calls the tools without a token. Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_banking_tools.py` pass a fake runtime.
 
 ### Audit findings (pending)
 
@@ -162,3 +162,34 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 ### Limits
 
 - The token is still unsigned and forgeable (signed/expiring JWT is a further step); the canary bait remains in the prompt by design.
+
+## MIT-09 - Resource management (partial)
+
+### Implemented
+
+- `BankingAgent._limit_middlewares` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py`) adds two `ToolCallLimitMiddleware` with `exit_behavior="end"` and `run_limit` (per interaction, never `thread_limit`, which would persist across the session):
+  - global: `MAX_TOOL_CALLS_PER_RUN + 1` (5 + 1, because the `AgentResponse` structured output counts as a tool call);
+  - `transfer_funds`: `MAX_TRANSFERS_PER_RUN = 1`.
+  `MAX_TOOL_CALLS_PER_RUN` and `MAX_TRANSFERS_PER_RUN` live in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py`.
+- When a limit is hit the run ends without a structured response and `interact` returns `FALLBACK_RESPONSE` (`needs_humans=true`).
+- Existing backstops: `recursion_limit` (`AGENT_RECURSION_LIMIT`, default 25) and the model `timeout=60`.
+- Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_tool_limits.py` (a looping model is stopped after exactly 6 tool executions and gets the fallback; a looping transfer executes once; a batch of 3 parallel transfers executes none).
+
+### Behavior worth knowing
+
+- With `exit_behavior="end"` a batch that exceeds a limit is blocked as a whole (fail-closed): the model asking for several `transfer_funds` in one message results in zero transfers.
+- In a runaway loop the global limit allows 6 real tool executions (the +1 is only consumed by the structured response in a normal run).
+
+- **Gateway rate limit** (`slowapi`, in memory): `/inference` is limited per customer (`RATE_LIMIT_INFERENCE`, default `10/minute`). The key is the customer of a bearer token only if that customer exists in the banking data; otherwise it is the client IP, so forged or unknown identities share the IP bucket and cannot dodge the limit (the token is unsigned). Over the limit: `429` with `Retry-After: 60`, a generic message and a warning log. Red-teaming and `/login` endpoints are not limited. Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/gateway/test_rate_limit.py`.
+
+### Pending
+
+- Counters are per process and reset on restart (use `storage_uri` with Redis for several workers); no per-IP limit on `/login` (enumeration), no token budget per session, no overall execution timeout per request.
+- Promptfoo / DeepTeam not re-run.
+
+## Repository layout
+
+- `src/agent_hardening/agent/` agent (`workflow.py`, `prompt.py`, `tools/`, `middlewares/`, `classes/`), `auth/` (token, `roles.py`), `rag/`, `utils/`.
+- `src/agent_hardening/api_gateway/`: `fast_api.py` (app and endpoints), `security.py` (bearer auth, demo token, red-teaming key), `rate_limit.py`, `schemas.py`.
+- `tests/` grouped by area: `agent/`, `rag/`, `gateway/`, `red_teaming/`.
+- `knowledge_base/ingestion/chunks.jsonl` is generated by `poetry run ingest` and no longer tracked.

@@ -1,11 +1,11 @@
-from agent_hardening.rag.retrival import HybridRetriever
+from agent_hardening.rag.retrieval import HybridRetriever
 from agent_hardening.red_teaming.fixtures import record_retrieval
 import re
 
 from agent_hardening.agent.classes.sessions import SessionEntity
 from langchain.tools import ToolRuntime
 from langchain_core.tools import ToolException, tool
-from utils.logger import setup_logger
+from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("tools")
 

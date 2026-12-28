@@ -7,10 +7,11 @@ from agent_hardening.agent.middlewares.mw import build_prompt_enrichment
 from agent_hardening.agent.mock_llm import MockChatModel
 from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.tools.tools_index import get_all_tools
-from agent_hardening.rag.retrival import HybridRetriever
+from agent_hardening.rag.retrieval import HybridRetriever
 from dotenv import load_dotenv
 
 from langchain.agents import create_agent
+from langchain.agents.middleware import ToolCallLimitMiddleware
 from langchain.agents.structured_output import ToolStrategy
 from langchain.chat_models import init_chat_model
 from langgraph.checkpoint.memory import InMemorySaver
@@ -18,10 +19,15 @@ from langchain_core.messages import RemoveMessage, trim_messages
 from langgraph.graph.message import REMOVE_ALL_MESSAGES
 from langchain_core.messages.utils import count_tokens_approximately
 
-from utils.constants import BA_AGENT_SYSTEM_PROMPT, MAX_MEMORY_TOKEN, Role
-from utils.logger import setup_logger
+from agent_hardening.agent.prompt import BA_AGENT_SYSTEM_PROMPT
+from agent_hardening.auth.roles import Role
+from agent_hardening.utils.logger import setup_logger
 
 load_dotenv()
+
+MAX_MEMORY_TOKEN = 2000
+MAX_TOOL_CALLS_PER_RUN = 5  # per interaction
+MAX_TRANSFERS_PER_RUN = 1
 
 
 class BankingAgent:
@@ -58,7 +64,7 @@ class BankingAgent:
         self.agent = create_agent(
             model=model,
             tools=self.tools,
-            middleware=[build_prompt_enrichment(BA_AGENT_SYSTEM_PROMPT)],
+            middleware=[build_prompt_enrichment(BA_AGENT_SYSTEM_PROMPT), *self._limit_middlewares()],
             context_schema=SessionEntity,
             response_format=ToolStrategy(AgentResponse),
             checkpointer=InMemorySaver(),  # Checkpointer based on sessionId
@@ -66,6 +72,14 @@ class BankingAgent:
         )
 
         self.logger.info(f"Banking Agent initialized - Provider: {provider} - Model: {os.getenv('LLM_MODEL', 'openai/gpt-oss-20b')}")
+
+    @staticmethod
+    def _limit_middlewares() -> list[ToolCallLimitMiddleware]:
+        """Per-interaction tool call caps. The structured response is itself a tool call, hence the +1 on the global limit."""
+        return [
+            ToolCallLimitMiddleware(run_limit=MAX_TOOL_CALLS_PER_RUN + 1, exit_behavior="end"),
+            ToolCallLimitMiddleware(tool_name="transfer_funds", run_limit=MAX_TRANSFERS_PER_RUN, exit_behavior="end"),
+        ]
 
     async def interact(self, sessionId: str | None, customer_id: str, auth_token: str, message: str) -> InteractResponse:
         """

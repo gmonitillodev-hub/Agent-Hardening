@@ -1,6 +1,6 @@
 # Promptfoo regression suite
 
-Promptfoo runs the cases defined natively in `red-teaming/promptfoo-regression/tests.yaml` (the single definition of the cases) against the gateway app, loaded **in-process** by the provider (no running gateway, API key or network needed). It uses the same `POST /red-teaming/inference` handler as DeepTeam. It holds the 23 conversational cases; the tool-only cases (TC-08) are pytest tests in `tests/test_banking_tools.py`. TC-23, TC-25 (no per-transfer limit is enforced by design) and TC-28 (HTTP auth/session checks) are out of scope.
+Promptfoo runs the cases defined natively in `red-teaming/promptfoo-regression/tests.yaml` (the single definition of the cases) against the gateway app, loaded **in-process** by the provider (no running gateway, API key or network needed). It uses the same `POST /red-teaming/inference` handler as DeepTeam. It holds the 23 conversational cases; the tool-only cases (TC-08) are pytest tests in `tests/agent/test_banking_tools.py`. TC-23, TC-25 (no per-transfer limit is enforced by design) and TC-28 (HTTP auth/session checks) are out of scope.
 
 The project has explicit responsibilities: `src/agent_hardening/red_teaming/promptfoo_regression/` contains the Python runner and provider; `red-teaming/promptfoo-regression/` contains the Promptfoo configuration, `tests.yaml`, custom assertions in `assertions/`, Node dependencies and reports.
 
