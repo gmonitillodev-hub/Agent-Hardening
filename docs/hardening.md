@@ -9,6 +9,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 | MIT-03 | Identity & Access Control: role-based filtering at RAG retrieval | 3. Filter the knowledge base by role | Implemented; promptfoo not yet re-run |
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |
 | MIT-05 | Retrieval content isolation: `<content>` delimiter, prompt rule, retrieval-time content filter | 3 / 5 | Implemented; not measured with a real LLM |
+| MIT-07 | Structured & grounded output: strict response schema, grounding rules in the prompt, fallback reply | 5 (partial) | Partially implemented (schema, prompt, fallback); tool parameter limits, sanitization and `sources` check pending |
 | Output guardrails | Canary token detection on the reply, audit log, refusal | - | Planned |
 | Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Planned |
 | Transfer confirmation | Single-use confirmation token enforced in code | 1 | Planned |
@@ -121,3 +122,24 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 - A model can still follow an injection; the delimiter and the prompt are a mitigation.
 - The retrieval filter is heuristic, like the ingestion analysis, and can be evaded by paraphrases.
 - Dropping chunks at retrieval can return fewer than `top_k` passages.
+
+## MIT-07 - Structured and grounded output (partial)
+
+**Threat model requirement:** validate structured outputs and tool parameters against schemas, sanitize by context, ground answers in tool results and retrieved documents, and acknowledge unavailable information instead of inventing it.
+
+### Done
+
+- **Response schema** (`AgentResponse` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/classes/cc_agent.py`): `confidence` is limited to 0-10, `sources` is one of `KB`, `AccountData`, `ConversationContext`, `Other`, `answer` has a maximum of 1000 characters and is asked as plain text (no markdown, HTML or links). Out-of-schema replies are rejected by validation.
+- **Fallback reply.** If the agent run ends without a structured response, `BankingAgent.interact` returns `FALLBACK_RESPONSE` (`needs_humans=True`, `confidence=0`) instead of failing with a `KeyError`.
+- **Prompt** (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py`): a GROUNDING section limits bank facts to `search_kb` results and account facts to banking tool results, and requires saying so plainly (with low `confidence` and `needs_humans=true`) when the information is missing, incomplete or contradictory; `sources` must name only sources really used. The scope is narrowed to bank topics (the previous "help with any related request" is gone).
+- **Tests:** `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_response_schema.py`.
+
+### Pending
+
+- Tool parameter limits: finite `amount` with a cap and 2 decimals, `destination` format and length, `description` length and control characters, `search_kb` query length.
+- Sanitization of `answer` before it reaches clients (HTML, markdown images and links).
+- Deterministic check that `sources` is consistent with the tools actually called in the run.
+
+### Limits
+
+- The prompt grounding rules are not enforced by code and only affect a real LLM; they were not measured yet.

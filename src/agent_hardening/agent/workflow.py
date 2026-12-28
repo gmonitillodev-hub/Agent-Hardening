@@ -1,7 +1,7 @@
 import os
 import uuid
 
-from agent_hardening.agent.classes.cc_agent import AgentResponse, InteractResponse
+from agent_hardening.agent.classes.cc_agent import FALLBACK_RESPONSE, AgentResponse, InteractResponse
 from agent_hardening.agent.classes.sessions import SessionEntity
 from agent_hardening.agent.middlewares.mw import build_prompt_enrichment
 from agent_hardening.agent.mock_llm import MockChatModel
@@ -104,8 +104,13 @@ class BankingAgent:
 
         self.logger.debug(f"Response for {sessionId} -> {result}")
 
+        structured = result.get("structured_response")
+        if structured is None:
+            self.logger.error(f"No structured response for {sessionId}: using the fallback reply")
+            structured = FALLBACK_RESPONSE
+
         return InteractResponse(
-            data=result["structured_response"].model_dump(),
+            data=structured.model_dump(),
             sessionId=sessionId
         )
 
