@@ -4,7 +4,7 @@ from pathlib import Path
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
 from agent_hardening.rag.access import access_metadata, parse_access, split_front_matter
 from agent_hardening.rag.ingestion_guard import (
-    QUARANTINE_PATH, Rejection, analyze_content, check_source, load_manifest, write_quarantine_report,
+    QUARANTINE_PATH, Rejection, analyze_content, check_source, iter_documents, load_manifest, write_quarantine_report,
 )
 from utils.functions import get_project_root
 
@@ -45,28 +45,24 @@ def extract_documents_from_kb() -> list[Document]:
     manifest = load_manifest()
     rejections: list[Rejection] = []
 
-    for topic_folder in sorted(kd_folder.iterdir()):
-        if topic_folder.is_dir():
-            for document_file in sorted(topic_folder.iterdir()):
-                if document_file.is_file():
-                    reason = check_source(document_file, kd_folder, manifest)
-                    raw = document_file.read_text(encoding="utf-8") if reason is None else ""
-                    reason = reason or analyze_content(raw)
-                    if reason:
-                        rejections.append(Rejection(document_file.relative_to(kd_folder).as_posix(), reason))
-                        continue
-                    meta, content = split_front_matter(raw)
-                    roles = parse_access(meta, str(document_file))
-                    documents.append(
-                        Document(
-                            page_content=content,
-                            metadata={
-                                "topic": topic_folder.name,
-                                "source": str(document_file),
-                                **access_metadata(roles),
-                            },
-                        )
-                    )
+    for document_file in iter_documents(kd_folder):
+        reason = check_source(document_file, kd_folder, manifest)
+        raw = document_file.read_text(encoding="utf-8") if reason is None else ""
+        reason = reason or analyze_content(raw)
+        if reason:
+            rejections.append(Rejection(document_file.relative_to(kd_folder).as_posix(), reason))
+            continue
+        meta, content = split_front_matter(raw)
+        documents.append(
+            Document(
+                page_content=content,
+                metadata={
+                    "topic": document_file.parent.name,
+                    "source": str(document_file),
+                    **access_metadata(parse_access(meta, str(document_file))),
+                },
+            )
+        )
 
     write_quarantine_report(rejections)
     if rejections:
@@ -158,15 +154,13 @@ def create_vectorstore_from_chunks(chunks: list[Document]):
     
     embedding_provider = EmbeddingProviderFactory.get_embedding_provider(provider_type=PROVIDER_TYPE)
 
-    clear_vectorstore = input(f"    Do you want to clear the existing vectorstore? (y/n): ")
-    if clear_vectorstore.lower() == "y":
-        vectorstore = Chroma(persist_directory=str(get_project_root() / "knowledge_base" / "vectorstore"), 
+    # Always rebuild: stale vectors of removed, changed or quarantined documents must not stay searchable
+    vectorstore = Chroma(persist_directory=str(get_project_root() / "knowledge_base" / "vectorstore"),
                          embedding_function=embedding_provider.get_embeddings_model())
-        
-        if vectorstore._collection.count() > 0:
-            vectorstore.delete_collection()
-            print(" \n   Existing vectorstore cleared. \n")
-        
+    if vectorstore._collection.count() > 0:
+        vectorstore.delete_collection()
+        print("\n    Existing vectorstore cleared.\n")
+
     try:
         # Embedding + Indexing — tutto in una riga
         vectorstore = Chroma.from_documents(

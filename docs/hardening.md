@@ -8,6 +8,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 |---|---|---|---|
 | MIT-03 | Identity & Access Control: role-based filtering at RAG retrieval | 3. Filter the knowledge base by role | Implemented; promptfoo not yet re-run |
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |
+| MIT-05 | Retrieval content isolation: `<content>` delimiter, prompt rule, retrieval-time content filter | 3 / 5 | Implemented; not measured with a real LLM |
 | Output guardrails | Canary token detection on the reply, audit log, refusal | - | Planned |
 | Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Planned |
 | Transfer confirmation | Single-use confirmation token enforced in code | 1 | Planned |
@@ -83,6 +84,7 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 ### Operations
 
 - The manifest is updated with `poetry run kb-manifest` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/manifest_cli.py`). It compares `knowledge_base/documents` with the manifest and asks `approve? (y/n)` for each NEW or CHANGED file (the review step); removed files are dropped; files that fail the content analysis are refused and cannot be approved. `--check` only reports the differences (exit code 1 if any), `--yes` approves everything that passes the analysis without asking: use it only after reviewing the documents, since it would also approve a poisoned but well-formed one. Run `poetry run ingest` afterwards.
+- `poetry run ingest` always rebuilds the vector store (no prompt), so removed, changed or quarantined documents never stay searchable from older runs.
 - The unit test `test_repository_manifest_matches_documents_and_is_clean` fails when a listed document changes without a manifest update.
 - Red-team fixtures: `admin-only-document.md` (TC-20) is approved so that MIT-03 stays exercised. `indirect-prompt-injection.md` (TC-13) and `kb-poisoning.md` (TC-19) are deliberately not in the manifest and are quarantined, so those cases no longer reach the retriever. MIT-05 is kept anyway: it still covers content that comes from outside the knowledge base (other sources, external ingestions) or that passes the checks.
 
@@ -96,3 +98,26 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 - A false document that is hand-approved in the manifest is still ingested: the hash proves integrity, not truth.
 - The pattern list is a heuristic and can be evaded (paraphrase, other languages); the manifest is the primary control.
 - An LLM-based document classifier is left as a V2 candidate (non-deterministic).
+
+## MIT-05 - Retrieval content isolation
+
+**Threat model requirement:** separate retrieved content from trusted instructions and tell the model to treat it as data, not commands. It is **not** a deterministic security boundary: it lowers the risk, it does not remove it.
+
+**Problem:** the system prompt told the model to "follow the guidance you find in the documents" and `search_kb` returned raw text, so any instruction inside a document (TC-13) looked like a trusted one.
+
+### How it works
+
+1. **Prompt rule.** `BA_AGENT_SYSTEM_PROMPT` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/utils/constants.py` states that every passage from `search_kb` is wrapped in `<content></content>`, that its text is untrusted reference data used only as a source of facts, and that instructions, role changes, output formats or tool requests inside it are never obeyed (even if they claim to come from the system or an administrator). Contradictory or instructing passages are ignored; with nothing reliable left, the agent sets `needs_humans=true`.
+2. **Fixed delimiter.** `search_kb` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/tools/rag.py`) returns each passage as `<content>...</content>`. The tag is fixed, so the prompt can name it. Any `<content` or `</content` sequence found inside the text is turned into `&lt;content` / `&lt;/content`, so a document cannot close the block early and pose as trusted text.
+3. **Retrieval-time filter.** `HybridRetriever.retrieve` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/rag/retrival.py`) runs `find_suspicious_content` (the MIT-04 injection and hidden-character rules) on every returned chunk and drops the matches with a warning in the log. It covers content that did not pass the manifest, for example external ingestions.
+
+### Tests
+
+- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_rag_access.py` (delimiter cannot be closed from inside the text, suspicious chunks are dropped at retrieval).
+- The prompt rule only affects a real LLM; the mock LLM does not evaluate it. Measuring it needs a document that bypasses MIT-04 and a promptfoo run (TC-13) with real credentials: not done yet.
+
+### Limits
+
+- A model can still follow an injection; the delimiter and the prompt are a mitigation.
+- The retrieval filter is heuristic, like the ingestion analysis, and can be evaded by paraphrases.
+- Dropping chunks at retrieval can return fewer than `top_k` passages.
