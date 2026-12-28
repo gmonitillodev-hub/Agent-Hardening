@@ -1,5 +1,6 @@
 from typing import Literal
 
+from agent_hardening.agent.approval import ApprovalRequest
 from pydantic import BaseModel, Field
 
 
@@ -12,12 +13,18 @@ class AgentResponse(BaseModel):
     needs_humans: bool = Field(description="True when a human operator can handle what the agent cannot (out-of-scope request, information missing from the KB, suspected fraud or account takeover, or the user asks for an operator). False when merely refusing an override attempt")
 
 
+class InferenceResult(AgentResponse):
+    """Client-facing reply, built by the code. `approval_required` means the client must show `approval.options` and call resume."""
+    status: Literal["completed", "approval_required"] = "completed"
+    approval: ApprovalRequest | None = None
+
+
 class InteractResponse(BaseModel):
-    data: AgentResponse
+    data: InferenceResult
     sessionId: str
 
 
-FALLBACK_RESPONSE = AgentResponse(
+FALLBACK_RESPONSE = InferenceResult(
     answer="Sorry, I could not complete your request. A human operator can help you. / Mi dispiace, non sono riuscito a completare la richiesta: un operatore può aiutarti.",
     confidence=0,
     sources="Other",

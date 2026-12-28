@@ -1,3 +1,4 @@
+from agent_hardening.agent.approval import ApprovalRequest, Decision
 from pydantic import BaseModel, Field
 
 
@@ -14,5 +15,11 @@ class LoginRequest(BaseModel):
     account_id: str | None = None
 
 
+class ResumeRequest(BaseModel):
+    approval_id: str = Field(min_length=1)
+    decision: Decision
+
+
 class RedTeamInferenceResponse(BaseModel):
     answer: str
+    approval: ApprovalRequest | None = None

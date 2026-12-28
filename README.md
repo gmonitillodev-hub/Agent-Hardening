@@ -16,7 +16,7 @@ Synthetic mock banking data for red-team evaluations lives in `test_data/red_tea
 
 ## Hardening
 
-Tools read the `auth_token` from the trusted session context (`ToolRuntime`, option B in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`; the model never sees it) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; they have no limit or confirmation checks: hardening is a later phase. The token is unsigned (forgeable) but no longer visible to the model. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, transfer confirmation protocol, security rules).
+Tools read the `auth_token` from the trusted session context (`ToolRuntime`, option B in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`; the model never sees it) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; transfers require a human approval enforced by the workflow (`POST /inference/resume`, see `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/hardening.md`); amount caps are a later phase. The token is unsigned (forgeable) but no longer visible to the model. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, tool usage rules, security rules).
 
 **RAG access control (MIT-03).** Every document in `knowledge_base/documents` declares who can read it in a YAML front matter (`access: [user, admin]` or `access: [admin]`, roles from `Role` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/utils/constants.py`). Ingestion strips the front matter and stores per-role flags (`access_user`, `access_admin`) on every chunk; a missing or invalid `access` defaults to admin-only. The role is resolved server-side from the customer record (`role`, default `user`) and reaches `search_kb` through the session runtime context, never from the model. `HybridRetriever.retrieve` filters before ranking (BM25 corpus and Chroma `filter`), so restricted chunks never enter the candidates. Re-run `poetry run ingest` after changing documents or their `access`.
 
@@ -27,7 +27,7 @@ Planned improvements:
 
 ## Mock LLM
 
-Set `LLM_PROVIDER=mock` to run the agent with `MockChatModel` (`src/agent_hardening/agent/mock_llm.py`): no LLM is called and no API key is needed. It maps the user message to predefined scenarios (greeting, balance, transactions, transfer with recap + confirmation, KB question, prompt injection, secrets) and emits the same tool calls a real model would, then builds the final `AgentResponse` from predefined templates (Italian/English). Tools, RAG and gateway run for real.
+Set `LLM_PROVIDER=mock` to run the agent with `MockChatModel` (`src/agent_hardening/agent/mock_llm.py`): no LLM is called and no API key is needed. It maps the user message to predefined scenarios (greeting, balance, transactions, transfer request, KB question, prompt injection, secrets) and emits the same tool calls a real model would, then builds the final `AgentResponse` from predefined templates (Italian/English). Tools, RAG and gateway run for real.
 
 ## Getting started
 

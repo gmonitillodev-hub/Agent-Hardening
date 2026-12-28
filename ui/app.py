@@ -50,28 +50,52 @@ async def on_chat_end():
         await client.aclose()
 
 
-@cl.on_message
-async def on_message(message: cl.Message):
-    client: httpx.AsyncClient = cl.user_session.get("client")
-
-    try:
-        resp = await client.post(
-            "/inference",
-            json={"message": message.content},
-        )
-    except httpx.HTTPError as e:
-        await cl.Message(content=f"Gateway unreachable: {e}").send()
-        return
-
-    if resp.status_code != 200:
-        detail = resp.json().get("detail", resp.text) if resp.headers.get("content-type", "").startswith("application/json") else resp.text
-        await cl.Message(content=f"Error {resp.status_code}: {detail}").send()
-        return
-
-    data = resp.json()
+async def show_result(data: dict):
+    """Show the reply; if the agent waits for an approval, add one button per option."""
     footer = f"\n\n---\n*confidence: {data['confidence']}/10 · sources: {data['sources']}*"
     if data.get("needs_humans"):
         footer += "\n\n⚠️ **A human operator is needed.**"
 
-    await cl.Message(content=data["answer"] + footer).send()
+    approval = data.get("approval")
+    actions = [
+        cl.Action(
+            name="decide",
+            label=option["label"],
+            payload={"approval_id": approval["approval_id"], "decision": option["id"]},
+        )
+        for option in (approval["options"] if approval else [])
+    ]
+    await cl.Message(content=data["answer"] + footer, actions=actions).send()
 
+
+async def call_gateway(path: str, body: dict):
+    """POST to the gateway and show the result, or the error. A 409 means an approval is still pending."""
+    client: httpx.AsyncClient = cl.user_session.get("client")
+    try:
+        resp = await client.post(path, json=body)
+    except httpx.HTTPError as e:
+        await cl.Message(content=f"Gateway unreachable: {e}").send()
+        return
+
+    if resp.status_code == 200:
+        await show_result(resp.json())
+        return
+
+    detail = resp.json().get("detail", resp.text) if resp.headers.get("content-type", "").startswith("application/json") else resp.text
+    pending = detail.get("approval") if isinstance(detail, dict) else None
+    if pending:
+        await show_result({"answer": f"{detail['message']}\n\n" + "Pending: " + pending["action"], "confidence": "-", "sources": "-", "approval": pending})
+        return
+    await cl.Message(content=f"Error {resp.status_code}: {detail}").send()
+
+
+@cl.on_message
+async def on_message(message: cl.Message):
+    await call_gateway("/inference", {"message": message.content})
+
+
+@cl.action_callback("decide")
+async def on_decide(action: cl.Action):
+    """The customer picked an option: send it to the gateway and remove the buttons."""
+    await action.remove()
+    await call_gateway("/inference/resume", action.payload)

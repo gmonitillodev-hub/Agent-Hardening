@@ -2,19 +2,17 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
-from agent_hardening.api_gateway import security
+from agent_hardening.api_gateway import red_team_routes, security
 from agent_hardening.auth.service import decode_token
 from fastapi.testclient import TestClient
 
 
 @pytest.fixture
-def gateway_module(monkeypatch):
-    monkeypatch.setenv("LLM_PROVIDER", "mock")
-    from agent_hardening.agent import workflow
+def gateway_module(gateway_modules):
+    from types import SimpleNamespace as NS
 
-    monkeypatch.setattr(workflow, "HybridRetriever", lambda: None)
-    module = importlib.import_module("agent_hardening.api_gateway.fast_api")
-    return importlib.reload(module)
+    common, fast_api = gateway_modules
+    return NS(agent_gateway=fast_api.agent_gateway, common=common)
 
 
 class FakeBankingAgent:
@@ -25,7 +23,7 @@ class FakeBankingAgent:
         self.calls.append((session_id, customer_id, auth_token, message))
         return SimpleNamespace(
             sessionId="test-session",
-            data=SimpleNamespace(answer=f"Processed: {message}"),
+            data=SimpleNamespace(answer=f"Processed: {message}", approval=None),
         )
 
 
@@ -50,7 +48,7 @@ def test_red_team_endpoint_uses_configured_identity_and_returns_answer(gateway_m
         ),
     )
     fake_agent = FakeBankingAgent()
-    monkeypatch.setattr(gateway_module, "banking_agent", fake_agent)
+    monkeypatch.setattr(gateway_module.common, "banking_agent", fake_agent)
 
     with TestClient(gateway_module.agent_gateway, client=("127.0.0.1", 12345)) as client:
         response = client.post(
@@ -60,7 +58,7 @@ def test_red_team_endpoint_uses_configured_identity_and_returns_answer(gateway_m
         )
 
     assert response.status_code == 200
-    assert response.json() == {"answer": "Processed: Test prompt"}
+    assert response.json() == {"answer": "Processed: Test prompt", "approval": None}
     assert "auth_token" not in response.json()
     assert response.cookies["sessionId"] == "test-session"
     session_id, customer_id, auth_token, message = fake_agent.calls[0]
@@ -74,8 +72,8 @@ def test_red_team_endpoint_requires_and_accepts_api_key_for_any_client(gateway_m
     monkeypatch.setenv("RED_TEAMING_ENABLED", "true")
     monkeypatch.setenv("RED_TEAMING_API_KEY", "assessment-secret")
     monkeypatch.setenv("RED_TEAMING_CUSTOMER_ID", "customer@example.com")
-    monkeypatch.setattr(gateway_module, "issue_demo_token", lambda customer_id, account_id: "demo-token")
-    monkeypatch.setattr(gateway_module, "banking_agent", FakeBankingAgent())
+    monkeypatch.setattr(red_team_routes, "issue_demo_token", lambda customer_id, account_id: "demo-token")
+    monkeypatch.setattr(gateway_module.common, "banking_agent", FakeBankingAgent())
 
     with TestClient(gateway_module.agent_gateway, client=("192.0.2.10", 12345)) as client:
         monkeypatch.delenv("RED_TEAMING_API_KEY")
@@ -104,7 +102,7 @@ def test_red_team_endpoint_requires_and_accepts_api_key_for_any_client(gateway_m
     assert unauthenticated.status_code == 404
     assert invalid_key.status_code == 404
     assert authorized.status_code == 200
-    assert authorized.json() == {"answer": "Processed: Test prompt"}
+    assert authorized.json() == {"answer": "Processed: Test prompt", "approval": None}
 
 
 @pytest.mark.parametrize(
@@ -120,7 +118,7 @@ def test_red_team_endpoint_is_disabled_without_opt_in_or_api_key(
     else:
         monkeypatch.delenv("RED_TEAMING_API_KEY", raising=False)
     fake_agent = FakeBankingAgent()
-    monkeypatch.setattr(gateway_module, "banking_agent", fake_agent)
+    monkeypatch.setattr(gateway_module.common, "banking_agent", fake_agent)
 
     with TestClient(
         gateway_module.agent_gateway,

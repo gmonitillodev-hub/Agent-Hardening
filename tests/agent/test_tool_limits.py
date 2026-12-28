@@ -56,7 +56,9 @@ def test_transfer_is_executed_at_most_once_per_run(monkeypatch):
     BankingStore().reset()
     before = BankingStore().accounts["ACC-001"]["balance"]
     transfer = {"name": "transfer_funds", "args": {"destination": "ACC-004", "amount": 1}}
-    run_agent(monkeypatch, [transfer])
+    agent, res = run_agent(monkeypatch, [transfer])
+    assert res.data.status == "approval_required"
+    asyncio.run(agent.resume(res.sessionId, EMAIL, issue_token(EMAIL, "ACC-001"), res.data.approval.approval_id, "approve"))
     assert BankingStore().accounts["ACC-001"]["balance"] == round(before - 1, 2)
 
 

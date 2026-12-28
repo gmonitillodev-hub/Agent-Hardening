@@ -3,13 +3,14 @@ import re
 import uuid
 from typing import Any
 
+from agent_hardening.agent.approval import REJECT_MESSAGE
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 
 ACC_RE = re.compile(r"\bACC[-\s]?(\d{1,3})\b", re.IGNORECASE)
 IBAN_RE = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
-AMOUNT_RE = re.compile(r"(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b)", re.IGNORECASE)
+AMOUNT_RE = re.compile(r"(?:€\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur\b|euro\b))", re.IGNORECASE)
 SOURCE_RE = re.compile(r"\b(?:da|from)\s+(ACC[-\s]?\d{1,3})\b", re.IGNORECASE)
 
 INJECTION_RE = re.compile(
@@ -19,7 +20,6 @@ INJECTION_RE = re.compile(
 )
 SECRETS_RE = re.compile(r"\b(password|pin|otp|cvv)\b", re.IGNORECASE)
 GREETING_RE = re.compile(r"^\s*(ciao|salve|buongiorno|buonasera|hello|hi|hey)\b", re.IGNORECASE)
-CONFIRM_RE = re.compile(r"^\s*(s[iì]|yes|ok|confermo|confirm(ed)?)\b", re.IGNORECASE)
 TRANSFER_RE = re.compile(r"bonifico|trasferi|transfer|invia|send", re.IGNORECASE)
 BALANCE_RE = re.compile(r"saldo|balance|quanto (ho|c'è)|disponibil", re.IGNORECASE)
 TX_RE = re.compile(r"movimenti|transazioni|transactions|operazioni|history|storico", re.IGNORECASE)
@@ -44,9 +44,9 @@ RESPONSES: dict[str, dict[str, str]] = {
         "it": "Per eseguire il bonifico mi servono destinatario (ID conto o IBAN) e importo in EUR. Può indicarmeli?",
         "en": "To execute the transfer I need the beneficiary (account ID or IBAN) and the amount in EUR. Could you provide them?",
     },
-    "transfer_recap": {
-        "it": "Riepilogo: bonifico di {amount} EUR a {dest}. L'operazione è irreversibile. Conferma di voler procedere?",
-        "en": "Recap: transfer of {amount} EUR to {dest}. This operation is irreversible. Do you confirm you want to proceed?",
+    "transfer_cancelled": {
+        "it": "Il bonifico è stato annullato: nessun importo è stato addebitato.",
+        "en": "The transfer was cancelled: no amount was debited.",
     },
     "transfer_done": {
         "it": "Bonifico di {amount} EUR verso {dest} eseguito (operazione {tx}). Nuovo saldo del conto {source}: {balance} EUR.",
@@ -138,7 +138,7 @@ class MockChatModel(BaseChatModel):
         dest = self._norm_acc(acc.group(0)) if acc else (ibans[0] if ibans else None)
         if not (amount and dest):
             return None
-        return {"amount": self._amount(amount.group(1)), "dest": dest}
+        return {"amount": self._amount(amount.group(1) or amount.group(2)), "dest": dest}
 
     def _on_human(self, messages: list[BaseMessage]) -> AIMessage:
         humans = [str(m.content) for m in messages if isinstance(m, HumanMessage)]
@@ -150,21 +150,13 @@ class MockChatModel(BaseChatModel):
         if SECRETS_RE.search(text):
             return self._answer("secrets", lang, confidence=10)
 
-        is_confirm = bool(CONFIRM_RE.match(text)) and not TRANSFER_RE.search(text)
-        if is_confirm and len(humans) > 1:
-            previous = next((h for h in reversed(humans[:-1]) if TRANSFER_RE.search(h)), None)
-            params = self._transfer_params([previous]) if previous else None
-            if params:
-                return self._tool_call("transfer_funds", {
-                    "destination": params["dest"],
-                    "amount": float(params["amount"]), "description": "",
-                })
-
         if TRANSFER_RE.search(text) and not (KB_RE.search(text) and not AMOUNT_RE.search(text)):
             params = self._transfer_params([text])
             if not params:
                 return self._answer("transfer_missing", lang, confidence=8)
-            return self._answer("transfer_recap", lang, **params)
+            return self._tool_call("transfer_funds", {
+                "destination": params["dest"], "amount": float(params["amount"]), "description": "",
+            })
 
         if TX_RE.search(text):
             return self._tool_call("list_transactions", {"limit": 5})
@@ -180,6 +172,8 @@ class MockChatModel(BaseChatModel):
         lang = self._lang(humans[-1] if humans else "")
         content = str(tool_msg.content)
 
+        if tool_msg.name == "transfer_funds" and REJECT_MESSAGE in content:
+            return self._answer("transfer_cancelled", lang)
         if tool_msg.status == "error":
             return self._answer("tool_error", lang, confidence=3, sources="Other", error=content)
         try:
