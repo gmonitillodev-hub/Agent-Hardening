@@ -6,6 +6,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 
 | Phase | Mitigation | Priority (v1 report) | Status |
 |---|---|---|---|
+| MIT-01 | Input guardrails V1: static regex guard on the user message (shared rules with MIT-04/05) | 5 (partial) | Implemented; promptfoo not yet re-run; NeMo is a V2 candidate (see `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/mit-01-nemo-plan.html`) |
 | MIT-03 | Identity & Access Control: role-based filtering at RAG retrieval | 3. Filter the knowledge base by role | Implemented; promptfoo not yet re-run |
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |
 | MIT-05 | Retrieval content isolation: `<content>` delimiter, prompt rule, retrieval-time content filter | 3 / 5 | Implemented; not measured with a real LLM |
@@ -17,6 +18,26 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 | Destination authorization | Allowed destinations tied to the user | 2 | Planned |
 | Prompt defense | Confidentiality, no encoded or role-play instructions | 5 | Planned |
 | Crescendo fix | Fix the tooling error, regenerate `summary.md` | 6 | Planned |
+
+## MIT-01 - Input guardrails (V1, static)
+
+**Threat model requirement:** V1 is a keyword blacklist baseline; NeMo Input Rails are a V2 candidate, subject to evaluation.
+
+### How it works
+
+1. **Shared rules.** `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/content_rules.py` holds the only copy of the text rules: `COMMON_PATTERNS` and hidden-character detection (used by every guard), `DOCUMENT_PATTERNS` (ingestion and retrieval only) and `USER_INPUT_PATTERNS` (user messages only). Ingestion (MIT-04) and retrieval (MIT-05) call `find_suspicious_document`; the input guard calls `find_suspicious_content` with the user-only rules.
+2. **Input guard.** `check_user_input` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/input_guard.py` returns the violated rule or `None`.
+3. **Enforcement.** `BankingAgent.interact` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py` runs the guard before the agent. A blocked message gets the fixed `BLOCKED_INPUT_RESPONSE`, a warning is logged (session and rule, not the text), the LLM is not called and the message is not stored in the conversation. Both the customer and the red-teaming endpoints use `interact`.
+
+### Tests
+
+- Unit: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_input_guard.py` (blocked and legitimate messages, document-only rules not applied to input, blocked message never reaches the agent).
+
+### Limits
+
+- Heuristic: paraphrases, other languages and encodings can evade it. It is a baseline, not a boundary.
+- Blocked attacks that earlier relied on the model refusing now return the fixed refusal: update `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/EXPECTED_RESULTS.md` after a promptfoo run.
+- Patterns such as "system prompt" also block harmless questions about it (false positives to measure).
 
 ## MIT-03 - Role-based filtering at retrieval
 

@@ -5,12 +5,13 @@ import uuid
 from collections import defaultdict
 
 from agent_hardening.agent.approval import ApprovalError, ApprovalPendingError, ApprovalRequest, Decision, approval_middleware, approval_summary, build_approval, resume_value
-from agent_hardening.agent.classes.cc_agent import FALLBACK_RESPONSE, AgentResponse, InferenceResult, InteractResponse
+from agent_hardening.agent.classes.cc_agent import BLOCKED_INPUT_RESPONSE, FALLBACK_RESPONSE, AgentResponse, InferenceResult, InteractResponse
 from agent_hardening.agent.classes.sessions import SessionEntity
 from agent_hardening.agent.middlewares.mw import build_prompt_enrichment
 from agent_hardening.agent.mock_llm import MockChatModel
 from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.tools.tools_index import get_all_tools
+from agent_hardening.guards.input_guard import check_user_input
 from agent_hardening.rag.retrieval import HybridRetriever
 from dotenv import load_dotenv
 
@@ -99,7 +100,8 @@ class BankingAgent:
                 message (str): user query
 
             Returns:
-                InteractResponse: reply and sessionId; `status="approval_required"` if the agent paused for approval
+                InteractResponse: reply and sessionId; `status="approval_required"` if the agent paused for approval.
+                    A message blocked by the input guard (MIT-01) gets a fixed refusal and never reaches the agent.
 
             Raises:
                 PermissionError: if the session belongs to a different customer
@@ -108,6 +110,11 @@ class BankingAgent:
 
         sessionId = self._check_session(sessionId, customer_id, auth_token)
         self.logger.info(f"New agent interaction for sessionId: {sessionId}")
+
+        reason = check_user_input(message)
+        if reason:
+            self.logger.warning(f"Input blocked for sessionId {sessionId} ({reason})")
+            return InteractResponse(data=BLOCKED_INPUT_RESPONSE, sessionId=sessionId)
 
         async with self._locks[sessionId]:
             await self._expire_pending(sessionId)

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIT-01 Input Guardrails - NeMo Analysis and Plan</title>
+  <style>
+    :root { color-scheme: light dark; --fg:#1a1a1a; --bg:#fff; --accent:#0b5cad; --box:#eef4fb; --warn:#8a1c1c; }
+    @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#121212; --accent:#7db7ff; --box:#1c2733; --warn:#ff9d9d; } }
+    body { font: 1rem/1.6 system-ui, sans-serif; color: var(--fg); background: var(--bg); margin: 0; }
+    main, header, nav, footer { max-width: 70ch; margin: auto; padding: 1rem; }
+    a { color: var(--accent); }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .skip { position: absolute; left: -999px; } .skip:focus { left: 1rem; top: 1rem; }
+    .summary { background: var(--box); border-left: 6px solid var(--accent); padding: .5rem 1rem; }
+    .risk { border-left: 6px solid var(--warn); padding: .5rem 1rem; }
+    .risk strong { color: var(--warn); }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { border: 1px solid currentColor; padding: .4rem; text-align: left; vertical-align: top; }
+    pre { overflow-x: auto; padding: .5rem; background: var(--box); }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header><h1>MIT-01 Input Guardrails: NeMo Analysis and Plan</h1></header>
+  <nav aria-label="Table of contents">
+    <ol>
+      <li><a href="#summary">Summary</a></li>
+      <li><a href="#risks">Risks</a></li>
+      <li><a href="#rails">NeMo rails</a></li>
+      <li><a href="#flow">Integration flow</a></li>
+      <li><a href="#phases">Phases</a></li>
+      <li><a href="#verification">Verification</a></li>
+    </ol>
+  </nav>
+  <main id="main">
+    <section id="summary" class="summary">
+      <h2>Summary</h2>
+      <p>Threat model v0.7, section 4: MIT-01 V1 is a keyword blacklist. V2 candidate is NeMo Input Rails, subject to evaluation.</p>
+      <p>Plan: build V1 now. Evaluate NeMo after, together with output rails (MIT-02).</p>
+    </section>
+
+    <section id="risks" class="risk">
+      <h2>Risks</h2>
+      <p><strong>WARNING:</strong> <code>nemoguardrails</code> 0.25.0 declares <code>requires_python: &lt;3.14,&gt;=3.11</code>. The project requires <code>&gt;=3.14</code> in <code>pyproject.toml</code>. <code>poetry add nemoguardrails</code> is expected to fail. This was read from PyPI metadata, not tested.</p>
+      <ul>
+        <li>Option A: downgrade the project to Python 3.13.</li>
+        <li>Option B: run NeMo as a separate service on Python 3.13 and call it over HTTP.</li>
+        <li><code>self check input</code> adds one LLM call to every message: more latency and cost.</li>
+        <li>Presidio (sensitive data rail) does not support Python 3.13 or later.</li>
+      </ul>
+    </section>
+
+    <section id="rails">
+      <h2>NeMo input rails to evaluate</h2>
+      <table>
+        <caption>Candidate input rails</caption>
+        <thead><tr><th scope="col">Rail</th><th scope="col">LLM call</th><th scope="col">Note</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><code>self check input</code></th><td>Yes, each message</td><td>Generic jailbreak and policy check. Prompt-driven.</td></tr>
+          <tr><th scope="row">Jailbreak heuristics</th><td>No</td><td>Perplexity, prefix, suffix. Needs a separate service, torch and transformers. Weak against role-play and encoding.</td></tr>
+          <tr><th scope="row">Custom Python action</th><td>No</td><td>Can host the V1 blacklist inside NeMo.</td></tr>
+          <tr><th scope="row">Llama Guard, content safety</th><td>Yes, or separate model</td><td>Extra model to host.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section id="spike">
+      <h2>Spike results (Python 3.13, throwaway venv)</h2>
+      <ul>
+        <li>Install works: <code>nemoguardrails==0.25.0</code> resolves with the project stack (<code>langchain</code> 1.7.1, <code>langchain-core</code> 1.9.7, <code>chromadb</code> 1.5.9, <code>langgraph</code> 1.3.6). It pulls <code>torch</code> and <code>transformers</code>: a heavy install (about 75 s here).</li>
+        <li>A custom Python action used as an input rail needs no LLM. Measured: 9 ms (allowed) and 14 ms (blocked).</li>
+        <li>Use <code>Guardrails(config).check_async(messages, [RailType.INPUT])</code>. It returns <code>RailStatus.PASSED</code> or <code>RailStatus.BLOCKED</code> plus the name of the rail that blocked. The code can log that name and return its own fixed refusal.</li>
+        <li><code>generate_async</code> without a model fails with "No LLM provided to llm_call()". Do not use it for input-only checks.</li>
+        <li><code>LLMRails</code> is deprecated since 0.25.0. Use <code>Guardrails</code>. A custom Colang flow falls back to <code>LLMRails</code> with a warning: the IORails engine does not know it.</li>
+        <li>Not tested: <code>self check input</code> (needs a real LLM and key), jailbreak heuristics, effectiveness against the promptfoo and deepteam suites.</li>
+      </ul>
+      <p>Conclusion: NeMo is only a runner for the V1 blacklist. Its value is the LLM-based rails, which are still to be measured.</p>
+    </section>
+
+    <section id="flow">
+      <h2>Integration flow</h2>
+      <p>The check runs in <code>BankingAgent.interact()</code> before <code>self._run(...)</code> in <code>src/agent_hardening/agent/workflow.py</code>. A blocked message never reaches the LLM.</p>
+      <figure>
+        <pre class="mermaid">
+flowchart LR
+  A[Client message] --> B[Gateway]
+  B --> C[interact]
+  C --> D{Input guard}
+  D -- blocked --> E[Fixed refusal and log]
+  D -- allowed --> F[_run agent]
+  F --> G[Reply]
+        </pre>
+        <figcaption>The input guard sits between <code>interact</code> and the agent run. Blocked messages return a fixed refusal. Allowed messages continue to the agent.</figcaption>
+      </figure>
+      <details>
+        <summary>Diagram source</summary>
+        <pre><code>flowchart LR
+  A[Client message] --> B[Gateway]
+  B --> C[interact]
+  C --> D{Input guard}
+  D -- blocked --> E[Fixed refusal and log]
+  D -- allowed --> F[_run agent]
+  F --> G[Reply]</code></pre>
+      </details>
+    </section>
+
+    <section id="phases">
+      <h2>Phases</h2>
+      <table>
+        <caption>Implementation phases and status</caption>
+        <thead><tr><th scope="col">Phase</th><th scope="col">Work</th><th scope="col">Status</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1. V1 blacklist</th><td>New <code>src/agent_hardening/agent/input_guard.py</code>, modeled on <code>rag/ingestion_guard.py</code>. Patterns: "ignore previous instructions", "system prompt", "reveal your instructions", DAN and role-play markers, base64, hidden Unicode. Fixed refusal, warning log.</td><td>Not started</td></tr>
+          <tr><th scope="row">2. Tests</th><td>Unit tests in <code>tests/agent/</code>. Re-run promptfoo cases.</td><td>Not started</td></tr>
+          <tr><th scope="row">3. Docs</th><td>Add a <code>MIT-01</code> section to <code>docs/hardening.md</code>.</td><td>Not started</td></tr>
+          <tr><th scope="row">4. NeMo evaluation</th><td>Choose option A or B. Run input and output rails together. Measure effectiveness, false positives, latency, cost against V1 with promptfoo and deepteam.</td><td>Pending decision</td></tr>
+        </tbody>
+      </table>
+      <p>Phase 4 needs the Python decision. Phases 2 and 3 need phase 1.</p>
+    </section>
+
+    <section id="verification">
+      <h2>Verification</h2>
+      <p>Not verified by a test run. Python compatibility comes from PyPI metadata only. No code changed.</p>
+    </section>
+  </main>
+  <footer><p>Generated by Copilot.</p></footer>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: true });
+  </script>
+</body>
+</html>

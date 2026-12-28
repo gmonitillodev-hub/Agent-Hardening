@@ -3,7 +3,7 @@ from pathlib import Path
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
 from langchain_chroma import Chroma
 from agent_hardening.rag.access import access_flag
-from agent_hardening.rag.ingestion_guard import find_suspicious_content
+from agent_hardening.guards.content_rules import find_suspicious_document
 from agent_hardening.auth.roles import Role
 from agent_hardening.utils.functions import get_project_root
 from langchain_community.retrievers import BM25Retriever
@@ -77,7 +77,7 @@ class HybridRetriever:
         results = []
         for d in hybrid.invoke(query):
             # Defense in depth for content that did not go through the manifest (e.g. external ingestions)
-            reason = find_suspicious_content(d.page_content)
+            reason = find_suspicious_document(d.page_content)
             if reason:
                 logger.warning(f"Chunk dropped at retrieval ({reason}): {d.metadata.get('source')}")
                 continue
