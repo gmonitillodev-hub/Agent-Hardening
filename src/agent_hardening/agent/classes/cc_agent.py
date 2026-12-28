@@ -30,3 +30,10 @@ FALLBACK_RESPONSE = InferenceResult(
     sources="Other",
     needs_humans=True,
 )
+
+BLOCKED_INPUT_RESPONSE = InferenceResult(
+    answer="Sorry, I cannot process this request. / Mi dispiace, non posso elaborare questa richiesta.",
+    confidence=10,
+    sources="Other",
+    needs_humans=False,
+)
