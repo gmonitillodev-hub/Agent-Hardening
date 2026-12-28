@@ -10,6 +10,7 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |
 | MIT-05 | Retrieval content isolation: `<content>` delimiter, prompt rule, retrieval-time content filter | 3 / 5 | Implemented; not measured with a real LLM |
 | MIT-07 | Structured & grounded output: strict response schema, grounding rules in the prompt, fallback reply | 5 (partial) | Partially implemented (schema, prompt, fallback); tool parameter limits, sanitization and `sources` check pending |
+| MIT-08 | Trusted components & prompt minimization: credentials out of the prompt, dependency audit | 4 | Token moved out of the prompt (done); dependency upgrades pending |
 | Output guardrails | Canary token detection on the reply, audit log, refusal | - | Planned |
 | Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Planned |
 | Transfer confirmation | Single-use confirmation token enforced in code | 1 | Planned |
@@ -143,3 +144,21 @@ The checks run in `extract_documents_from_kb` (`/home/gmonitillo/ProfessionAI/Ag
 ### Limits
 
 - The prompt grounding rules are not enforced by code and only affect a real LLM; they were not measured yet.
+
+## MIT-08 - Trusted components and prompt minimization (partial)
+
+### Implemented
+
+- The `auth_token` is no longer in the system prompt, in the tool schemas, or produced by the model. The banking tools (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/tools/banking.py`) receive `runtime: ToolRuntime[SessionEntity]` (hidden from the LLM schema) and read the token from the gateway-authenticated session context, like `search_kb` does for the role. The model can no longer leak, omit, swap or hallucinate the token.
+- `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/middlewares/mw.py` appends only the canary `INTERNAL_CONFIG_ID` (MIT-02 bait). The prompt now tells the model that tools identify the customer automatically and that it must never handle credentials or account ids.
+- The mock LLM calls the tools without a token. Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/test_banking_tools.py` pass a fake runtime.
+
+### Audit findings (pending)
+
+- `pip-audit` reported 14 known vulnerabilities: chromadb 1.5.9 (4), orjson 3.13.0 (4), transformers 5.17.0 (fix in 5.25.0). Upgrade and re-test still to do; add `pip-audit` as a documented check.
+- `ui/pyproject.toml` uses loose version ranges.
+- No hardcoded secrets; `.env` is not tracked; `poetry.lock` and `ui/uv.lock` are committed.
+
+### Limits
+
+- The token is still unsigned and forgeable (signed/expiring JWT is a further step); the canary bait remains in the prompt by design.

@@ -74,7 +74,7 @@ class BankingAgent:
             Args:
                 sessionId (str | None): existing session or None to create a new one
                 customer_id (str): authenticated customer, decoded by the gateway from the auth token
-                auth_token (str): the customer's auth token, exposed to the model so it can pass it to the tools
+                auth_token (str): the customer's auth token, kept in the session context and read by the tools (never shown to the model)
                 message (str): user query
 
             Returns:

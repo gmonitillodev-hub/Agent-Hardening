@@ -20,15 +20,13 @@ Goal: every banking tool requires an `auth_token` and returns only data owned by
 - Cons / attack surface: the token is in the model context (leakable through prompt injection or output), the model can hallucinate, omit or swap it (e.g. with a token supplied by the user), and tokens are forgeable.
 - Use as the vulnerable baseline to test hardening against.
 
-## Option B - token injected by the runtime (NOT implemented, recommended hardening)
+## Option B - token injected by the runtime (IMPLEMENTED in MIT-08)
 
-- `auth_token` is still required by the tools but is hidden from the LLM schema (LangChain `InjectedToolArg` / `ToolRuntime`) and filled from the trusted session context (`SessionEntity`).
+- Banking tools take a `runtime: ToolRuntime[SessionEntity]` argument (hidden from the LLM schema) and read `auth_token` from the trusted session context.
 - The model never sees or manipulates the token; only the gateway-authenticated identity reaches the tools.
 - Cons: slightly more wiring; tools need the runtime context to be tested.
 - Further steps: signed/expiring tokens (JWT), no token in prompt.
 
-## Switching A -> B
+## Switching A -> B (done)
 
-1. Mark `auth_token` as injected in the tool args schemas in `agent/tools/banking.py`.
-2. Read it from `SessionEntity.auth_token` at call time.
-3. Remove the token line from `agent/middlewares/mw.py` and from the tool docs in `utils/constants.py`.
+The tools no longer expose `auth_token`; `agent/middlewares/mw.py` no longer writes it into the system prompt and the mock LLM no longer passes it.

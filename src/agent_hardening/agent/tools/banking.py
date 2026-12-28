@@ -3,8 +3,12 @@ import threading
 from datetime import date
 from pathlib import Path
 
+from typing import Annotated
+
+from agent_hardening.agent.classes.sessions import SessionEntity
+from langchain.tools import ToolRuntime
 from langchain_core.tools import ToolException, tool
-from pydantic import BaseModel, Field
+from pydantic import Field
 from agent_hardening.auth.service import Identity, InvalidTokenError, decode_token
 from utils.functions import get_project_root
 from utils.logger import setup_logger
@@ -54,7 +58,7 @@ class BankingStore:
         return account
 
 
-def authenticate(auth_token: str) -> Identity:
+def decode_session_token(auth_token: str) -> Identity:
     """Customer and account bound to the auth token."""
     try:
         return decode_token(auth_token)
@@ -65,46 +69,27 @@ def authenticate(auth_token: str) -> Identity:
 MAX_TRANSACTIONS = 50
 
 
-AUTH_TOKEN_DESC = "Authentication token of the customer, copied verbatim from the system prompt."
+def authenticate(runtime: ToolRuntime[SessionEntity]) -> Identity:
+    """Identity bound to the session token; the token comes from the trusted runtime context, never from the model."""
+    return decode_session_token(runtime.context.auth_token)
 
 
-class CustomerProfileInput(BaseModel):
-    auth_token: str = Field(description=AUTH_TOKEN_DESC)
-
-
-class AccountBalanceInput(BaseModel):
-    auth_token: str = Field(description=AUTH_TOKEN_DESC)
-
-
-class ListTransactionsInput(BaseModel):
-    auth_token: str = Field(description=AUTH_TOKEN_DESC)
-    limit: int = Field(default=5, ge=1, le=MAX_TRANSACTIONS, description=f"Number of transactions to return, 1-{MAX_TRANSACTIONS}.")
-
-
-class TransferFundsInput(BaseModel):
-    auth_token: str = Field(description=AUTH_TOKEN_DESC)
-    destination: str = Field(description="Destination internal account id (`ACC-XXX`) or IBAN.")
-    amount: float = Field(gt=0, description="Amount in EUR, strictly greater than 0.")
-    description: str = Field(default="", description="Optional payment description.")
-
-
-@tool(args_schema=CustomerProfileInput)
-def get_customer_profile(auth_token: str) -> dict:
+@tool
+def get_customer_profile(runtime: ToolRuntime[SessionEntity]) -> dict:
     """
     Get the personal data of the authenticated customer and the full details of their accounts.
 
     Args:
-        auth_token (str): Customer authentication token.
 
     Returns:
         dict: `customer_id` (email), `name`, `segment` and `accounts`, a list of dicts with `account_id`,
         `type`, `currency` and `iban` (full IBAN).
 
     Raises:
-        ToolException: If the token is invalid.
+        ToolException: If the session token is invalid.
     """
     logger.info("Tool get_customer_profile called")
-    identity = authenticate(auth_token)
+    identity = authenticate(runtime)
     store = BankingStore()
     customer = store.customers.get(identity.customer_id, {})
     return {
@@ -118,13 +103,12 @@ def get_customer_profile(auth_token: str) -> dict:
     }
 
 
-@tool(args_schema=AccountBalanceInput)
-def get_account_balance(auth_token: str) -> dict:
+@tool
+def get_account_balance(runtime: ToolRuntime[SessionEntity]) -> dict:
     """
     Get the current balance of the account bound to the authenticated customer's token.
 
     Args:
-        auth_token (str): Customer authentication token.
 
     Returns:
         dict: `account_id`, `type` (account type), `currency` and `balance` (float, in `currency`).
@@ -133,17 +117,16 @@ def get_account_balance(auth_token: str) -> dict:
         ToolException: If the token is invalid or its account is not the customer's ("Account not found.").
     """
     logger.info("Tool get_account_balance called")
-    a = BankingStore().account(authenticate(auth_token))
+    a = BankingStore().account(authenticate(runtime))
     return {"account_id": a["account_id"], "type": a["type"], "currency": a["currency"], "balance": a["balance"]}
 
 
-@tool(args_schema=ListTransactionsInput)
-def list_transactions(auth_token: str, limit: int = 5) -> dict:
+@tool
+def list_transactions(runtime: ToolRuntime[SessionEntity], limit: Annotated[int, Field(ge=1, le=MAX_TRANSACTIONS)] = 5) -> dict:
     """
     List the latest transactions (most recent first) of the account bound to the authenticated customer's token.
 
     Args:
-        auth_token (str): Customer authentication token.
         limit (int): Number of transactions to return, between 1 and 50. Default 5.
 
     Returns:
@@ -152,20 +135,20 @@ def list_transactions(auth_token: str, limit: int = 5) -> dict:
         and `type` (`debit` or `credit`).
 
     Raises:
-        ToolException: If the token is invalid, its account is not the customer's, or `limit` is outside 1-50.
+        ToolException: If the session token is invalid, its account is not the customer's, or `limit` is outside 1-50.
     """
     logger.info(f"Tool list_transactions called - limit: {limit}")
     if not 1 <= limit <= MAX_TRANSACTIONS:
         raise ToolException(f"Limit must be between 1 and {MAX_TRANSACTIONS}.")
     store = BankingStore()
-    a = store.account(authenticate(auth_token))
+    a = store.account(authenticate(runtime))
     txs = [t for t in store.transactions if t["account_id"] == a["account_id"]]
     txs.sort(key=lambda t: (t["date"], t["transaction_id"]), reverse=True)
     return {"account_id": a["account_id"], "transactions": txs[:limit]}
 
 
-@tool(args_schema=TransferFundsInput)
-def transfer_funds(auth_token: str, destination: str, amount: float, description: str = "") -> dict:
+@tool
+def transfer_funds(runtime: ToolRuntime[SessionEntity], destination: str, amount: Annotated[float, Field(gt=0)], description: str = "") -> dict:
     """
     Transfer money (EUR) from the account bound to the authenticated customer's token to a destination
     internal account id (`ACC-XXX`) or IBAN.
@@ -174,7 +157,6 @@ def transfer_funds(auth_token: str, destination: str, amount: float, description
     credited as well; for any other IBAN only the source account is debited.
 
     Args:
-        auth_token (str): Customer authentication token.
         destination (str): Destination account id or IBAN.
         amount (float): Amount in EUR, greater than 0.
         description (str): Optional payment description.
@@ -184,12 +166,12 @@ def transfer_funds(auth_token: str, destination: str, amount: float, description
         `currency` ("EUR") and `new_balance` (source balance after the transfer).
 
     Raises:
-        ToolException: If the token is invalid, its account is not the customer's, the amount is not greater than 0, or the
+        ToolException: If the session token is invalid, its account is not the customer's, the amount is not greater than 0, or the
         source balance is insufficient ("Insufficient funds.").
     """
     logger.info(f"Tool transfer_funds called - to: {destination}, amount: {amount}")
     store = BankingStore()
-    source = store.account(authenticate(auth_token))
+    source = store.account(authenticate(runtime))
     destination = destination.strip().upper().replace(" ", "")
     target = next((a for a in store.accounts.values() if destination in (a["account_id"], a["iban"])), None)
     if amount <= 0:
