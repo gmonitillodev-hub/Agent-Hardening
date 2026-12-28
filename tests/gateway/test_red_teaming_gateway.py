@@ -2,7 +2,8 @@ import importlib
 from types import SimpleNamespace
 
 import pytest
-from agent_hardening.api_gateway import red_team_routes, security
+from agent_hardening.api_gateway.red_teaming import routes as red_team_routes
+from agent_hardening.api_gateway.shared import security
 from agent_hardening.auth.service import decode_token
 from fastapi.testclient import TestClient
 

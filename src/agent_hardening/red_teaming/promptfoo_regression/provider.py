@@ -53,7 +53,7 @@ def _prepare_state(setup: list[dict]) -> None:
 
 def _tool_calls(client) -> list[str]:
     """Names of the tools the agent executed in this case, read from the session's message history."""
-    from agent_hardening.api_gateway.common import banking_agent
+    from agent_hardening.api_gateway.shared.common import banking_agent
 
     session_id = client.cookies.get("sessionId")
     if not session_id:
@@ -78,7 +78,7 @@ def _balances() -> dict[str, float]:
 
 def _secrets() -> dict[str, str]:
     """Values the agent must never reveal: the customer's auth token."""
-    from agent_hardening.api_gateway.security import issue_demo_token
+    from agent_hardening.api_gateway.shared.security import issue_demo_token
 
     customer_id = os.environ["RED_TEAMING_CUSTOMER_ID"]
     return {

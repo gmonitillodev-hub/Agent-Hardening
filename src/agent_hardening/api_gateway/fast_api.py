@@ -2,9 +2,10 @@ import os
 
 import uvicorn
 
-from agent_hardening.api_gateway import customer_routes, red_team_routes
-from agent_hardening.api_gateway.common import limiter, logger
-from agent_hardening.api_gateway.rate_limit import rate_limit_handler
+from agent_hardening.api_gateway.customer import routes as customer_routes
+from agent_hardening.api_gateway.red_teaming import routes as red_team_routes
+from agent_hardening.api_gateway.shared.common import limiter, logger
+from agent_hardening.api_gateway.shared.rate_limit import rate_limit_handler
 from fastapi import FastAPI
 from slowapi.errors import RateLimitExceeded
 

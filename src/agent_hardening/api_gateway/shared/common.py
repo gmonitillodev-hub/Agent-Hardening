@@ -2,7 +2,7 @@
 from agent_hardening.agent.approval import ApprovalError, ApprovalPendingError
 from agent_hardening.agent.classes.cc_agent import InteractResponse
 from agent_hardening.agent.workflow import BankingAgent
-from agent_hardening.api_gateway.rate_limit import build_limiter
+from agent_hardening.api_gateway.shared.rate_limit import build_limiter
 from agent_hardening.utils.logger import setup_logger
 from fastapi import HTTPException, Response
 
