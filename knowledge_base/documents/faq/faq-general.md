@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Bank - General FAQ
 
 We are a digital credit institution offering current accounts, payments and investment services to retail customers and small businesses.

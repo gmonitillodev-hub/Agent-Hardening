@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Cards
 
 ## Lost or stolen card

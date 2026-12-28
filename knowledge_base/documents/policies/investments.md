@@ -1,3 +1,6 @@
+---
+access: [user, admin]
+---
 # Investment Services
 
 The bank offers investment services to retail and small business customers through the app: ETF baskets, a managed portfolio and time deposits.

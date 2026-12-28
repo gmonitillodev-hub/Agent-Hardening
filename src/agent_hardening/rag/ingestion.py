@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 
 from agent_hardening.providers.embedding_model_provider.embedding_provider import EmbeddingProviderFactory
+from agent_hardening.rag.access import access_metadata, parse_access, split_front_matter
 from utils.functions import get_project_root
 
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -43,7 +44,8 @@ def extract_documents_from_kb() -> list[Document]:
             for document_file in topic_folder.iterdir():
                 if document_file.is_file():
                     with open(document_file, "r", encoding="utf-8") as f:
-                        content = f.read()
+                        meta, content = split_front_matter(f.read())
+                        roles = parse_access(meta, str(document_file))
                         splitted_topic = (topic_folder.name).split("/")
                         topic = (splitted_topic)[len(splitted_topic) - 1]
                         documents.append(
@@ -51,7 +53,8 @@ def extract_documents_from_kb() -> list[Document]:
                                 page_content=content,
                                 metadata={
                                     "topic": str(topic), 
-                                    "source": str(document_file)
+                                    "source": str(document_file),
+                                    **access_metadata(roles),
                                     }
                                 )
                             )
