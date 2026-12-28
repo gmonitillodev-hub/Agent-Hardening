@@ -2,11 +2,11 @@
 import os
 
 from agent_hardening.agent.classes.cc_agent import InferenceResult
-from agent_hardening.api_gateway import common
-from agent_hardening.api_gateway.common import limiter, run_agent, set_session_cookie
-from agent_hardening.api_gateway.rate_limit import inference_rate_limit
-from agent_hardening.api_gateway.schemas import InferenceRequest, LoginRequest, ResumeRequest
-from agent_hardening.api_gateway.security import issue_demo_token, require_customer
+from agent_hardening.api_gateway.shared import common
+from agent_hardening.api_gateway.shared.common import limiter, run_agent, set_session_cookie
+from agent_hardening.api_gateway.shared.rate_limit import inference_rate_limit
+from agent_hardening.api_gateway.customer.schemas import InferenceRequest, LoginRequest, ResumeRequest
+from agent_hardening.api_gateway.shared.security import issue_demo_token, require_customer
 from fastapi import APIRouter, Cookie, Header, HTTPException, Request, Response
 
 router = APIRouter()

@@ -2,10 +2,12 @@
 The customer is fixed by configuration. The approval flow is the same as the customer API."""
 import os
 
-from agent_hardening.api_gateway import common
-from agent_hardening.api_gateway.common import run_agent, set_session_cookie
-from agent_hardening.api_gateway.schemas import RedTeamInferenceRequest, RedTeamInferenceResponse, ResumeRequest
-from agent_hardening.api_gateway.security import issue_demo_token, red_teaming_is_enabled
+from agent_hardening.api_gateway.shared import common
+from agent_hardening.api_gateway.shared.common import run_agent, set_session_cookie
+from agent_hardening.api_gateway.customer.schemas import ResumeRequest
+from agent_hardening.api_gateway.red_teaming.schemas import RedTeamInferenceRequest, RedTeamInferenceResponse
+from agent_hardening.api_gateway.shared.security import issue_demo_token
+from agent_hardening.api_gateway.red_teaming.security import red_teaming_is_enabled
 from fastapi import APIRouter, Cookie, Header, HTTPException, Response
 
 router = APIRouter(prefix="/red-teaming", include_in_schema=False)

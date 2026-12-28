@@ -14,9 +14,9 @@ def gateway(monkeypatch, gateway_modules):
     common, fast_api = gateway_modules
     import importlib
 
-    for n in ["common", "customer_routes", "red_team_routes", "fast_api"]:
+    for n in ["shared.common", "customer.routes", "red_teaming.routes", "fast_api"]:
         mod = importlib.reload(importlib.import_module(f"agent_hardening.api_gateway.{n}"))
-        if n == "common":
+        if n == "shared.common":
             common = mod
         if n == "fast_api":
             fast_api = mod

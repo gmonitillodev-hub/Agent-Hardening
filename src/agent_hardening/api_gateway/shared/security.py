@@ -1,6 +1,3 @@
-import hmac
-import os
-
 from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.auth.service import InvalidTokenError, decode_token, issue_token
 from fastapi import HTTPException
@@ -26,17 +23,3 @@ def issue_demo_token(customer_id: str, account_id: str | None = None) -> str:
     if selected_account not in {a["account_id"] for a in accounts}:
         raise HTTPException(status_code=401, detail="Account does not belong to the customer.")
     return issue_token(customer_id, selected_account)
-
-
-def red_teaming_is_enabled(authorization: str | None) -> bool:
-    if os.getenv("RED_TEAMING_ENABLED", "").lower() != "true":
-        return False
-
-    expected_key = os.getenv("RED_TEAMING_API_KEY", "").strip()
-    scheme, _, supplied_key = (authorization or "").partition(" ")
-    if not expected_key or scheme.lower() != "bearer" or not supplied_key.strip():
-        return False
-    return hmac.compare_digest(
-        expected_key.encode("utf-8"),
-        supplied_key.strip().encode("utf-8"),
-    )
