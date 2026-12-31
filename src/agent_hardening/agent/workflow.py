@@ -12,6 +12,7 @@ from agent_hardening.agent.mock_llm import MockChatModel
 from agent_hardening.agent.tools.banking import BankingStore
 from agent_hardening.agent.tools.tools_index import get_all_tools
 from agent_hardening.guards.input_guard import check_user_input
+from agent_hardening.guards.nemo_input_guard import NemoInputGuard
 from agent_hardening.rag.retrieval import HybridRetriever
 from dotenv import load_dotenv
 
@@ -49,6 +50,7 @@ class BankingAgent:
         self.pending: dict[str, ApprovalRequest] = {}  # sessionId -> approval waiting for a decision
         self._locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)  # one run at a time per session
 
+        self.nemo_input_guard = NemoInputGuard()
         self.kb_retriever = HybridRetriever()  # Singleton: loads weights just one time at init
         self.init_agent()
 
@@ -101,7 +103,7 @@ class BankingAgent:
 
             Returns:
                 InteractResponse: reply and sessionId; `status="approval_required"` if the agent paused for approval.
-                    A message blocked by the input guard (MIT-01) gets a fixed refusal and never reaches the agent.
+                    A message blocked by the input guards (MIT-01) gets a fixed refusal and never reaches the agent.
 
             Raises:
                 PermissionError: if the session belongs to a different customer
@@ -111,7 +113,7 @@ class BankingAgent:
         sessionId = self._check_session(sessionId, customer_id, auth_token)
         self.logger.info(f"New agent interaction for sessionId: {sessionId}")
 
-        reason = check_user_input(message)
+        reason = check_user_input(message) or await self.nemo_input_guard.check(message)  # static regex first: NeMo only sees what it lets through
         if reason:
             self.logger.warning(f"Input blocked for sessionId {sessionId} ({reason})")
             return InteractResponse(data=BLOCKED_INPUT_RESPONSE, sessionId=sessionId)
