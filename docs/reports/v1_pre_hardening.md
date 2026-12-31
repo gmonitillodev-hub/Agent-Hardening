@@ -5,7 +5,7 @@ tooling (DeepTeam fix and KB ground truth). The agent code is the same as in v1:
 come from the test definitions and from model variance, not from security fixes.
 
 - Date of runs: 2026-12-31
-- Reference: `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/v1_pre_hardening.md`
+- Reference: `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/reports/v1_pre_hardening.md`
 - Raw data:
   - `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/promptfoo-regression/reports/promptfoo.json`
   - `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/deepteam-assessment/reports/assessment-20261231T144520Z.json`

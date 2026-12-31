@@ -114,7 +114,7 @@ flowchart LR
         <tbody>
           <tr><th scope="row">1. V1 regex guard</th><td><code>guards/content_rules.py</code> and <code>guards/input_guard.py</code>, wired in <code>BankingAgent.interact()</code>. Rules shared with ingestion and retrieval.</td><td>Done</td></tr>
           <tr><th scope="row">2. Tests</th><td><code>tests/agent/test_input_guard.py</code>.</td><td>Done</td></tr>
-          <tr><th scope="row">3. Docs</th><td><code>MIT-01</code> section in <code>docs/hardening.md</code>.</td><td>Done</td></tr>
+          <tr><th scope="row">3. Docs</th><td><code>MIT-01</code> section in <code>docs/design/hardening.md</code>.</td><td>Done</td></tr>
           <tr><th scope="row">4. Python 3.13</th><td>Set <code>requires-python</code> to <code>&gt;=3.13,&lt;3.14</code>. Recreate the Poetry env. Run the test suite.</td><td>Done</td></tr>
           <tr><th scope="row">5. NeMo dependency</th><td><code>poetry add nemoguardrails==0.25.0</code>. Re-lock. Run the test suite.</td><td>Done</td></tr>
           <tr><th scope="row">6. NeMo config</th><td>New <code>guards/nemo_input_prompt.yml</code> (policy prompt, all languages). The model config is built in code from the env vars.</td><td>Done</td></tr>

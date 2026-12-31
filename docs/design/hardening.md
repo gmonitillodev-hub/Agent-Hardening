@@ -1,12 +1,12 @@
 # Hardening Phases
 
-Log of the hardening work on the banking agent. Each phase maps to a mitigation of `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/Banking_AI_Agent_Threat_Model_v0.7.docx` and to a priority of `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/v1_pre_hardening.md`, the baseline to compare against.
+Log of the hardening work on the banking agent. Each phase maps to a mitigation of `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/threat-model/Banking_AI_Agent_Threat_Model_v0.8.docx` and to a priority of `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/reports/v1_pre_hardening.md`, the baseline to compare against.
 
 ## Status
 
 | Phase | Mitigation | Priority (v1 report) | Status |
 |---|---|---|---|
-| MIT-01 | Input guardrails: static regex guard (V1, shared rules with MIT-04/05) plus optional NeMo `self check input` rail (V2 candidate) | 5 (partial) | V1 implemented and on by default; NeMo implemented, off by default; promptfoo/deepteam evaluation pending (plan: `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/mit-01-nemo-plan.html`) |
+| MIT-01 | Input guardrails: static regex guard (V1, shared rules with MIT-04/05) plus optional NeMo `self check input` rail (V2 candidate) | 5 (partial) | V1 implemented and on by default; NeMo implemented, off by default; promptfoo/deepteam evaluation pending (plan: `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/design/mit-01-nemo-plan.html`) |
 | MIT-02 | Output guardrails: static canary/secret regex guard (V1, shared rules) plus optional NeMo `self check output` rail (V2 candidate) | 5 (partial) | V1 implemented and on by default; NeMo implemented, off by default; promptfoo/deepteam evaluation pending |
 | MIT-03 | Identity & Access Control: role-based filtering at RAG retrieval | 3. Filter the knowledge base by role | Implemented; promptfoo not yet re-run |
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |

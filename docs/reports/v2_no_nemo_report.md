@@ -2,7 +2,7 @@
 
 Assessment of the banking agent after the hardening work, **without the optional NeMo input/output rails**
 (regex guards, role-based retrieval, ingestion quarantine, approval interrupt and prompt rules are active).
-Compare with `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/v1_pre_hardening.md`.
+Compare with `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/reports/v1_pre_hardening.md`.
 
 - Date of runs: 2026-12-31
 - Generated summary: `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/reports/summary_nonemo.md` (and `summary_nonemo.json`)

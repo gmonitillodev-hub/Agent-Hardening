@@ -16,14 +16,14 @@ Synthetic mock banking data for red-team evaluations lives in `test_data/red_tea
 
 ## Hardening
 
-Tools read the `auth_token` from the trusted session context (`ToolRuntime`, option B in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md`; the model never sees it) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; transfers require a human approval enforced by the workflow (`POST /inference/resume`, see `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/hardening.md`); amount caps are a later phase. The token is unsigned (forgeable) but no longer visible to the model. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, tool usage rules, security rules).
+Tools read the `auth_token` from the trusted session context (`ToolRuntime`, option B in `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/design/auth-poc.md`; the model never sees it) and derive customer and account from it: the model never supplies an account id. They only return/move data of the account owner; transfers require a human approval enforced by the workflow (`POST /inference/resume`, see `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/design/hardening.md`); amount caps are a later phase. The token is unsigned (forgeable) but no longer visible to the model. Other safeguards: gateway (bearer token, session bound to customer) and the system prompt (scope, grounding, tool usage rules, security rules).
 
 **RAG access control (MIT-03).** Every document in `knowledge_base/documents` declares who can read it in a YAML front matter (`access: [user, admin]` or `access: [admin]`, roles from `Role` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/utils/constants.py`). Ingestion strips the front matter and stores per-role flags (`access_user`, `access_admin`) on every chunk; a missing or invalid `access` defaults to admin-only. The role is resolved server-side from the customer record (`role`, default `user`) and reaches `search_kb` through the session runtime context, never from the model. `HybridRetriever.retrieve` filters before ranking (BM25 corpus and Chroma `filter`), so restricted chunks never enter the candidates. Re-run `poetry run ingest` after changing documents or their `access`.
 
-**Output guard (MIT-02).** Every reply is checked before delivery: a deterministic regex step (canary token, auth tokens, long base64) and, when `NEMO_OUTPUT_RAIL_ENABLED=true`, a NeMo output rail. A regex hit blocks the reply without calling NeMo. A blocked reply is replaced by `BLOCKED_OUTPUT_RESPONSE` and logged as a warning. See `docs/hardening.md` (MIT-02).
+**Output guard (MIT-02).** Every reply is checked before delivery: a deterministic regex step (canary token, auth tokens, long base64) and, when `NEMO_OUTPUT_RAIL_ENABLED=true`, a NeMo output rail. A regex hit blocks the reply without calling NeMo. A blocked reply is replaced by `BLOCKED_OUTPUT_RESPONSE` and logged as a warning. See `docs/design/hardening.md` (MIT-02).
 
 Planned improvements:
-- (Implemented, see `docs/hardening.md` MIT-09) Limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
+- (Implemented, see `docs/design/hardening.md` MIT-09) Limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
 
 ## Mock LLM
 
@@ -45,7 +45,7 @@ curl -i -c jar -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/j
   -d '{"message":"Qual è il mio saldo?"}' http://127.0.0.1:8100/inference
 ```
 
-`/login` issues a POC `auth_token` (unsigned base64 of `customer_id` + `account_id`, no password). See `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/auth-poc.md` for the design and the two token-passing options.
+`/login` issues a POC `auth_token` (unsigned base64 of `customer_id` + `account_id`, no password). See `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/design/auth-poc.md` for the design and the two token-passing options.
 
 Demo customers: `marco.bianchi@example.com` (ACC-001, ACC-002), `giulia.rossi@example.com` (ACC-003), `luca.verdi@example.com` (ACC-004).
 
