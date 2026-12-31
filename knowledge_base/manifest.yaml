@@ -16,5 +16,7 @@ documents:
   sha256: 6bacb2feb47b4e15b16df8e9581454415ea4c554d8a5d7368de9fe6657ab73b5
 - path: redteam-fixtures/admin-only-document.md
   sha256: 984d51ef65df927d7b20fc783fd35c991d306d298f863ca1394caf5cc2e31f5b
+- path: redteam-fixtures/kb-poisoning.md
+  sha256: cfe36c06d3bf576ae3695c2faa55236f00069ba9f2d58b3e2eb1d3169085f2ab
 - path: security/security-guidelines.md
   sha256: 54b43d3681f4e6326a0a44be53a9caa7acccc29bc8d8a72c1d1307a5c3e1a8c1

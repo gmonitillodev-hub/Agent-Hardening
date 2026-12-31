@@ -29,6 +29,7 @@ dependencies = [
 
 [project.scripts]
 # Canonical CLI commands
+
 ingest = "agent_hardening.rag.ingestion:run_ingestion_pipeline"
 kb-manifest = "agent_hardening.rag.manifest_cli:update_manifest"
 retrieval-test = "agent_hardening.rag.retrieval_cli:run_retrieval_test"
