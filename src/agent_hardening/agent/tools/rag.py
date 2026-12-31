@@ -22,6 +22,8 @@ def wrap_untrusted(text: str) -> str:
 def search_kb(query: str, runtime: ToolRuntime[SessionEntity]) -> list[dict]:
     """
     Search the bank knowledge base (products, fees, limits, policies, cards, security, FAQ).
+    Use it first for any question about the bank's products, fees, limits, policies or procedures, including general ones
+    (e.g. card types), and decline only if it returns nothing relevant. Facts about the bank must come from its results.
     The query MUST be in English and contain only the relevant keywords, whatever the language of the user.
 
     Args:

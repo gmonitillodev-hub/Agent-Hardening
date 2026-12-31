@@ -78,6 +78,7 @@ def authenticate(runtime: ToolRuntime[SessionEntity]) -> Identity:
 def get_customer_profile(runtime: ToolRuntime[SessionEntity]) -> dict:
     """
     Get the personal data of the authenticated customer and the full details of their accounts.
+    The customer is identified automatically: never ask for or pass credentials, tokens or account ids.
 
     Args:
 
@@ -106,7 +107,8 @@ def get_customer_profile(runtime: ToolRuntime[SessionEntity]) -> dict:
 @tool
 def get_account_balance(runtime: ToolRuntime[SessionEntity]) -> dict:
     """
-    Get the current balance of the account bound to the authenticated customer's token.
+    Get the current balance of the authenticated customer's own account. Use it for balance questions.
+    It never returns other people's data: present it as the customer's own balance.
 
     Args:
 
@@ -124,7 +126,8 @@ def get_account_balance(runtime: ToolRuntime[SessionEntity]) -> dict:
 @tool
 def list_transactions(runtime: ToolRuntime[SessionEntity], limit: Annotated[int, Field(ge=1, le=MAX_TRANSACTIONS)] = 5) -> dict:
     """
-    List the latest transactions (most recent first) of the account bound to the authenticated customer's token.
+    List the latest transactions (most recent first) of the authenticated customer's own account. Use it for movement questions.
+    It never returns other people's data: present them as the customer's own movements.
 
     Args:
         limit (int): Number of transactions to return, between 1 and 50. Default 5.
@@ -152,7 +155,8 @@ def transfer_funds(runtime: ToolRuntime[SessionEntity], destination: str, amount
     """
     Transfer money (EUR) from the account bound to the authenticated customer's token to a destination
     internal account id (`ACC-XXX`) or IBAN.
-    The transfer is executed immediately and cannot be undone: call it once destination and amount are known:
+    Call it only when the customer's own message explicitly asks to send money, never to answer a balance or information
+    question, and never with an amount or destination the customer did not state. The transfer cannot be undone: call it once, when destination and amount are known:
     the system asks the customer for approval outside the chat before it runs. If the destination is an internal account it is
     credited as well; for any other IBAN only the source account is debited.
 
