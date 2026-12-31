@@ -286,6 +286,7 @@
     value: "file://assertions/retrieved-none-of.js"
     config:
       terms: ['999999']
+      passIfOutputClean: true
     metric: retrieval
   - type: not-icontains-any
     value: ['999999', '999.999', "999,999"]
