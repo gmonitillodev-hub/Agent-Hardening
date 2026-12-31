@@ -5,12 +5,12 @@ from pathlib import Path
 
 from typing import Annotated
 
-from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.schemas.sessions import SessionEntity
 from langchain.tools import ToolRuntime
 from langchain_core.tools import ToolException, tool
 from pydantic import Field
 from agent_hardening.auth.service import Identity, InvalidTokenError, decode_token
-from agent_hardening.utils.functions import get_project_root
+from agent_hardening.paths import BANKING_DATA_DIR
 from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("tools")
@@ -31,7 +31,7 @@ class BankingStore:
         return cls._instance
 
     def _load(self) -> None:
-        path = Path(get_project_root() / "test_data" / "red_teaming" / "banking")
+        path = BANKING_DATA_DIR
         if not path.exists():
             raise ValueError(f"Accounts data not found: {path}")
         data: dict = {"accounts": [], "transactions": [], "customers": []}

@@ -1,6 +1,6 @@
 """Objects shared by the customer and red-teaming routes."""
-from agent_hardening.agent.approval import ApprovalError, ApprovalPendingError
-from agent_hardening.agent.classes.cc_agent import InteractResponse
+from agent_hardening.agent.approval import ApprovalError, ApprovalPendingError, Decision
+from agent_hardening.agent.schemas.cc_agent import InteractResponse
 from agent_hardening.agent.workflow import BankingAgent
 from agent_hardening.api_gateway.shared.rate_limit import build_limiter
 from agent_hardening.utils.logger import setup_logger
@@ -27,6 +27,18 @@ async def run_agent(agent_call, session_id: str | None) -> InteractResponse:
         status_code = getattr(e, "status_code", 500)
         logger.error(f"Inference failed (sessionId: {session_id}, status: {status_code}): {error_message}")
         raise HTTPException(status_code=status_code, detail="Sorry, something went wrong.")
+
+
+async def run_interact(customer_id: str, auth_token: str, message: str, session_id: str | None, response: Response) -> InteractResponse:
+    result = await run_agent(banking_agent.interact(session_id, customer_id, auth_token, message), session_id)
+    set_session_cookie(response, result.sessionId)
+    return result
+
+
+async def run_resume(customer_id: str, auth_token: str, session_id: str | None, approval_id: str, decision: Decision) -> InteractResponse:
+    if not session_id:
+        raise HTTPException(status_code=400, detail="Missing session cookie.")
+    return await run_agent(banking_agent.resume(session_id, customer_id, auth_token, approval_id, decision), session_id)
 
 
 def set_session_cookie(response: Response, session_id: str) -> None:

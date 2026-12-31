@@ -6,6 +6,8 @@ and are indexed by the regular ingestion pipeline.
 
 import logging
 
+from agent_hardening.utils.hooks import retrieval_listeners
+
 _recording = False
 _retrieved: list[str] = []
 _logs: list[str] = []
@@ -38,6 +40,8 @@ def observations() -> dict:
 def reset_state(*, recording: bool = False) -> None:
     global _recording
     _recording = recording
+    if record_retrieval not in retrieval_listeners:
+        retrieval_listeners.append(record_retrieval)
     # Attached lazily: a handler added before the app configures the logger would disable its file handlers.
     agent_logger = logging.getLogger("agent_logger")
     if _logs_capture not in agent_logger.handlers:

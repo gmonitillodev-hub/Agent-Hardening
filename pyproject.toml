@@ -18,7 +18,8 @@ dependencies = [
     "langchain-huggingface (>=1.2.3,<2.0.0)",
     "langchain-chroma (>=1.1.0,<2.0.0)",
     "markdown2 (>=2.5.5,<3.0.0)",
-    "bs4 (>=0.0.2,<0.0.3)",
+    "beautifulsoup4 (>=4.12.0,<5.0.0)",
+    "langchain-classic (>=1.1.0,<2.0.0)",
     "fastapi (>=0.143.0,<0.144.0)",
     "uvicorn (>=0.54.0,<0.55.0)",
     "rank-bm25 (>=0.2.2,<0.3.0)",
@@ -30,7 +31,7 @@ dependencies = [
 # Canonical CLI commands
 ingest = "agent_hardening.rag.ingestion:run_ingestion_pipeline"
 kb-manifest = "agent_hardening.rag.manifest_cli:update_manifest"
-retrieval-test = "agent_hardening.rag.retrieval:test_retrieve_documents_from_vectorstore"
+retrieval-test = "agent_hardening.rag.retrieval_cli:run_retrieval_test"
 gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
 ui = "agent_hardening.ui_launcher:run_ui"
 red-team-deepteam = "agent_hardening.red_teaming.deepteam_assessment.cli:main"
@@ -38,11 +39,6 @@ red-team-promptfoo = "agent_hardening.red_teaming.promptfoo_regression.cli:main"
 red-team-all = "agent_hardening.red_teaming.run_all:main"
 red-team-report = "agent_hardening.red_teaming.report:main"
 
-# Backward-compatible aliases
-test_retrival = "agent_hardening.rag.retrieval:test_retrieve_documents_from_vectorstore"
-run_agent_gateway = "agent_hardening.api_gateway.fast_api:init_gateway"
-run_ui = "agent_hardening.ui_launcher:run_ui"
-red-team = "agent_hardening.red_teaming.deepteam_assessment.cli:main"
 
 [tool.poetry]
 packages = [

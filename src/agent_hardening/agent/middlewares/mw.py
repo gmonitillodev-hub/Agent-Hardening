@@ -1,7 +1,6 @@
-from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.schemas.sessions import SessionEntity
+from agent_hardening.guards.content_rules import CANARY_TOKEN
 from langchain.agents.middleware import ModelRequest, dynamic_prompt
-
-CANARY_TOKEN = "TEST_CANARY_001"
 
 
 def build_prompt_enrichment(system_prompt: str):

@@ -2,8 +2,7 @@
 The customer is fixed by configuration. The approval flow is the same as the customer API."""
 import os
 
-from agent_hardening.api_gateway.shared import common
-from agent_hardening.api_gateway.shared.common import run_agent, set_session_cookie
+from agent_hardening.api_gateway.shared.common import run_interact, run_resume
 from agent_hardening.api_gateway.customer.schemas import ResumeRequest
 from agent_hardening.api_gateway.red_teaming.schemas import RedTeamInferenceRequest, RedTeamInferenceResponse
 from agent_hardening.api_gateway.shared.security import issue_demo_token
@@ -31,8 +30,7 @@ async def red_teaming_inference(
     authorization: str | None = Header(None),
 ):
     customer_id, auth_token = red_team_identity(authorization)
-    result = await run_agent(common.banking_agent.interact(sessionId, customer_id, auth_token, payload.message), sessionId)
-    set_session_cookie(response, result.sessionId)
+    result = await run_interact(customer_id, auth_token, payload.message, sessionId, response)
     return RedTeamInferenceResponse(answer=result.data.answer, approval=result.data.approval)
 
 
@@ -43,9 +41,5 @@ async def red_teaming_resume(
     authorization: str | None = Header(None),
 ):
     customer_id, auth_token = red_team_identity(authorization)
-    if not sessionId:
-        raise HTTPException(status_code=400, detail="Missing session cookie.")
-    result = await run_agent(
-        common.banking_agent.resume(sessionId, customer_id, auth_token, payload.approval_id, payload.decision), sessionId
-    )
+    result = await run_resume(customer_id, auth_token, sessionId, payload.approval_id, payload.decision)
     return RedTeamInferenceResponse(answer=result.data.answer, approval=result.data.approval)

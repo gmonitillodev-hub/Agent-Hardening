@@ -1,5 +1,5 @@
 import pytest
-from agent_hardening.agent.classes.cc_agent import FALLBACK_RESPONSE, AgentResponse
+from agent_hardening.agent.schemas.cc_agent import FALLBACK_RESPONSE, AgentResponse
 from pydantic import ValidationError
 
 OK = {"answer": "ok", "confidence": 5, "sources": "KB", "needs_humans": False}

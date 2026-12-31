@@ -1,9 +1,9 @@
 """Customer-facing API."""
 import os
 
-from agent_hardening.agent.classes.cc_agent import InferenceResult
+from agent_hardening.agent.schemas.cc_agent import InferenceResult
 from agent_hardening.api_gateway.shared import common
-from agent_hardening.api_gateway.shared.common import limiter, run_agent, set_session_cookie
+from agent_hardening.api_gateway.shared.common import limiter, run_interact, run_resume
 from agent_hardening.api_gateway.shared.rate_limit import inference_rate_limit
 from agent_hardening.api_gateway.customer.schemas import InferenceRequest, LoginRequest, ResumeRequest
 from agent_hardening.api_gateway.shared.security import issue_demo_token, require_customer
@@ -46,8 +46,7 @@ async def chat_inference(
 ):
     """Send a message. If `status` is `approval_required`, show `approval.options` and call `/inference/resume`."""
     customer_id, auth_token = require_customer(authorization)
-    result = await run_agent(common.banking_agent.interact(sessionId, customer_id, auth_token, payload.message), sessionId)
-    set_session_cookie(response, result.sessionId)
+    result = await run_interact(customer_id, auth_token, payload.message, sessionId, response)
     return result.data
 
 
@@ -62,11 +61,7 @@ async def resume_inference(
 ):
     """Send the customer's decision (`approve` or `reject`) for the pending approval of this session."""
     customer_id, auth_token = require_customer(authorization)
-    if not sessionId:
-        raise HTTPException(status_code=400, detail="Missing session cookie.")
-    result = await run_agent(
-        common.banking_agent.resume(sessionId, customer_id, auth_token, payload.approval_id, payload.decision), sessionId
-    )
+    result = await run_resume(customer_id, auth_token, sessionId, payload.approval_id, payload.decision)
     return result.data
 
 

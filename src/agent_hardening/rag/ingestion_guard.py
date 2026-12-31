@@ -7,13 +7,11 @@ import yaml
 from agent_hardening.guards.content_rules import find_suspicious_document
 from agent_hardening.rag.access import split_front_matter
 from agent_hardening.auth.roles import Role
-from agent_hardening.utils.functions import get_project_root
+from agent_hardening.paths import MANIFEST_PATH, QUARANTINE_PATH
 from agent_hardening.utils.logger import setup_logger
 
 logger = setup_logger("rag")
 
-MANIFEST_PATH = get_project_root() / "knowledge_base" / "manifest.yaml"
-QUARANTINE_PATH = get_project_root() / "knowledge_base" / "ingestion" / "quarantine.jsonl"
 MAX_DOCUMENT_BYTES = 100_000
 
 @dataclass(frozen=True)
