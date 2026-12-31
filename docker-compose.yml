@@ -1,0 +1,50 @@
+x-gateway: &gateway
+  build: .
+  image: agent-hardening-gateway
+  env_file: .env
+  environment:
+    AGENT_GATEWAY_HOST: 0.0.0.0
+  volumes:
+    - ./knowledge_base/documents:/app/knowledge_base/documents:ro
+    - ./knowledge_base/manifest.yaml:/app/knowledge_base/manifest.yaml:ro
+    - kb_vectorstore:/app/knowledge_base/vectorstore
+    - kb_ingestion:/app/knowledge_base/ingestion
+    - hf_cache:/home/app/.cache/huggingface
+    - logs:/app/log
+
+services:
+  # One-shot: rebuilds vectorstore and chunks at every `up`, before the gateway starts.
+  ingest:
+    <<: *gateway
+    command: ["ingest"]
+    restart: "no"
+
+  gateway:
+    <<: *gateway
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+    ports:
+      - "${AGENT_GATEWAY_PORT:-8100}:8100"
+    environment:
+      AGENT_GATEWAY_HOST: 0.0.0.0
+      AGENT_GATEWAY_PORT: "8100"
+    restart: unless-stopped
+
+  ui:
+    build: ./ui
+    image: agent-hardening-ui
+    environment:
+      AGENT_GATEWAY_URL: http://gateway:8100
+    ports:
+      - "${UI_PORT:-8000}:8000"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  kb_vectorstore:
+  kb_ingestion:
+  hf_cache:
+  logs:
