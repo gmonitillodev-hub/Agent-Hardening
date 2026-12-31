@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
-from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.schemas.sessions import SessionEntity
 from agent_hardening.agent.tools.banking import BankingStore, get_account_balance, get_customer_profile, list_transactions, transfer_funds
 from agent_hardening.auth.service import issue_token
 from langchain_core.tools import ToolException

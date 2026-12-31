@@ -37,3 +37,10 @@ BLOCKED_INPUT_RESPONSE = InferenceResult(
     sources="Other",
     needs_humans=False,
 )
+
+BLOCKED_OUTPUT_RESPONSE = InferenceResult(
+    answer="Sorry, I cannot provide this answer. / Mi dispiace, non posso fornire questa risposta.",
+    confidence=10,
+    sources="Other",
+    needs_humans=False,
+)

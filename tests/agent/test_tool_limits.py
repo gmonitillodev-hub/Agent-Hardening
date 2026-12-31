@@ -1,9 +1,10 @@
 import asyncio
 from types import SimpleNamespace
 
-from agent_hardening.agent.classes.cc_agent import FALLBACK_RESPONSE
+from agent_hardening.agent.schemas.cc_agent import FALLBACK_RESPONSE
 from agent_hardening.agent.tools.banking import BankingStore
-from agent_hardening.agent.workflow import MAX_TOOL_CALLS_PER_RUN, BankingAgent
+from agent_hardening.agent.factory import MAX_TOOL_CALLS_PER_RUN
+from agent_hardening.agent.workflow import BankingAgent
 from agent_hardening.auth.service import issue_token
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
@@ -30,7 +31,7 @@ def run_agent(monkeypatch, tool_calls, recursion_limit="100"):
     monkeypatch.setenv("LLM_PROVIDER", "mock")
     agent = BankingAgent()
     model = LoopingModel(messages=iter([]), tool_calls=tool_calls)
-    monkeypatch.setattr("agent_hardening.agent.workflow.MockChatModel", lambda: model)
+    monkeypatch.setattr("agent_hardening.agent.factory.MockChatModel", lambda: model)
     agent.init_agent()
     token = issue_token(EMAIL, "ACC-001")
     return agent, asyncio.run(agent.interact(None, EMAIL, token, "hi"))

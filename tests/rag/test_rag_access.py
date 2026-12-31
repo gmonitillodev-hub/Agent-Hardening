@@ -1,6 +1,6 @@
 from agent_hardening.rag.access import access_metadata, parse_access, split_front_matter
 from agent_hardening.rag.retrieval import HybridRetriever
-from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.schemas.sessions import SessionEntity
 from agent_hardening.agent.tools.rag import search_kb
 from langchain_core.documents import Document
 from agent_hardening.auth.roles import Role
@@ -13,8 +13,8 @@ def chunk(text: str, *roles: Role) -> Document:
 def retriever_with(chunks: list[Document]) -> HybridRetriever:
     r = HybridRetriever.__new__(HybridRetriever)
     r._chunks = chunks
+    r._bm25_cache = {}
     return r
-
 
 def test_front_matter_is_parsed_and_stripped():
     meta, body = split_front_matter("---\naccess: [admin]\n---\n# Title\nbody")

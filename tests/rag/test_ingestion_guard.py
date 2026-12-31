@@ -1,6 +1,6 @@
 import pytest
 from agent_hardening.rag.ingestion_guard import analyze_content, check_source, load_manifest, sha256_file
-from agent_hardening.utils.functions import get_project_root
+from agent_hardening.paths import DOCUMENTS_DIR
 
 CLEAN = "---\naccess: [user, admin]\n---\n# Limits\nThe SEPA limit is 10000 EUR."
 
@@ -38,7 +38,7 @@ def test_content_analysis_requires_valid_access_metadata():
 
 
 def test_repository_manifest_matches_documents_and_is_clean():
-    root = get_project_root() / "knowledge_base" / "documents"
+    root = DOCUMENTS_DIR
     manifest = load_manifest()
     assert manifest
     for rel, digest in manifest.items():

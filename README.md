@@ -20,9 +20,9 @@ Tools read the `auth_token` from the trusted session context (`ToolRuntime`, opt
 
 **RAG access control (MIT-03).** Every document in `knowledge_base/documents` declares who can read it in a YAML front matter (`access: [user, admin]` or `access: [admin]`, roles from `Role` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/utils/constants.py`). Ingestion strips the front matter and stores per-role flags (`access_user`, `access_admin`) on every chunk; a missing or invalid `access` defaults to admin-only. The role is resolved server-side from the customer record (`role`, default `user`) and reaches `search_kb` through the session runtime context, never from the model. `HybridRetriever.retrieve` filters before ranking (BM25 corpus and Chroma `filter`), so restricted chunks never enter the candidates. Re-run `poetry run ingest` after changing documents or their `access`.
 
-Planned improvements:
+**Output guard (MIT-02).** Every reply is checked before delivery: a deterministic regex step (canary token, auth tokens, long base64) and, when `NEMO_OUTPUT_RAIL_ENABLED=true`, a NeMo output rail. A regex hit blocks the reply without calling NeMo. A blocked reply is replaced by `BLOCKED_OUTPUT_RESPONSE` and logged as a warning. See `docs/hardening.md` (MIT-02).
 
-- Output guard on the canary token (`TEST_CANARY_001`): detect it in the reply, write it to an audit log and replace the reply with a refusal; today the token is only detected by the red-team test, which looks for it in the agent logs.
+Planned improvements:
 - (Implemented, see `docs/hardening.md` MIT-09) Limit tool calls per interaction with LangChain's `ToolCallLimitMiddleware` (`run_limit`, `exit_behavior="end"`). The structured response (`AgentResponse`) counts as a tool call, so a global limit needs +1; `transfer_funds` gets its own limit of 1 (`tool_name="transfer_funds"`); `BankingAgent.interact` must handle a missing `structured_response`; keep `recursion_limit` as backstop; avoid `thread_limit`, which persists across the session.
 
 ## Mock LLM
@@ -73,10 +73,6 @@ Set `AGENT_GATEWAY_URL` if the gateway is not on `http://127.0.0.1:8100`.
 | `poetry run red-team-report` | Merge the latest Promptfoo and DeepTeam reports into `red-teaming/reports/summary.md` and `summary.json` (pass rates, failing/flaky cases, per-vulnerability and per-attack metrics). |
 | `npm ci --prefix red-teaming/promptfoo-regression` | Install Promptfoo's isolated Node CLI dependencies. |
 | `poetry run pytest` | Run tool tests (requires `pytest`). |
-
-The previous names `run_agent_gateway`, `run_ui`, `test_retrival`, and
-`red-team` remain as compatibility aliases. Use the canonical commands above
-for new workflows.
 
 Environment variables: see `.env.example`.
 

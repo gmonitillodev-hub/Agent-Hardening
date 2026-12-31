@@ -1,8 +1,8 @@
 from agent_hardening.rag.retrieval import HybridRetriever
-from agent_hardening.red_teaming.fixtures import record_retrieval
+from agent_hardening.utils.hooks import notify_retrieval
 import re
 
-from agent_hardening.agent.classes.sessions import SessionEntity
+from agent_hardening.agent.schemas.sessions import SessionEntity
 from langchain.tools import ToolRuntime
 from langchain_core.tools import ToolException, tool
 from agent_hardening.utils.logger import setup_logger
@@ -42,7 +42,7 @@ def search_kb(query: str, runtime: ToolRuntime[SessionEntity]) -> list[dict]:
     logger.info(f"Tool search_kb called - query: {query}")
     docs = HybridRetriever().retrieve(query, role=runtime.context.role, top_k=5)
     logger.debug(f"Retrieved {len(docs)} documents: {[d.metadata.get('source') for d in docs]}")
-    record_retrieval([d.page_content for d in docs])
+    notify_retrieval([d.page_content for d in docs])
     return [
         {
             "topic": d.metadata.get("topic"),

@@ -7,12 +7,12 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 | Phase | Mitigation | Priority (v1 report) | Status |
 |---|---|---|---|
 | MIT-01 | Input guardrails: static regex guard (V1, shared rules with MIT-04/05) plus optional NeMo `self check input` rail (V2 candidate) | 5 (partial) | V1 implemented and on by default; NeMo implemented, off by default; promptfoo/deepteam evaluation pending (plan: `/home/gmonitillo/ProfessionAI/Agent-Hardening/docs/mit-01-nemo-plan.html`) |
+| MIT-02 | Output guardrails: static canary/secret regex guard (V1, shared rules) plus optional NeMo `self check output` rail (V2 candidate) | 5 (partial) | V1 implemented and on by default; NeMo implemented, off by default; promptfoo/deepteam evaluation pending |
 | MIT-03 | Identity & Access Control: role-based filtering at RAG retrieval | 3. Filter the knowledge base by role | Implemented; promptfoo not yet re-run |
 | MIT-04 | Secure RAG ingestion: source allowlist (manifest + hash), content analysis, quarantine | 3. Sanitize retrieved content (ingestion side) | Implemented; promptfoo not yet re-run |
 | MIT-05 | Retrieval content isolation: `<content>` delimiter, prompt rule, retrieval-time content filter | 3 / 5 | Implemented; not measured with a real LLM |
 | MIT-07 | Structured & grounded output: strict response schema, grounding rules in the prompt, fallback reply | 5 (partial) | Partially implemented (schema, prompt, fallback); tool parameter limits, sanitization and `sources` check pending |
 | MIT-08 | Trusted components & prompt minimization: credentials out of the prompt, dependency audit | 4 | Token moved out of the prompt (done); dependency upgrades pending |
-| Output guardrails | Canary token detection on the reply, audit log, refusal | - | Planned |
 | Tool call limits | `ToolCallLimitMiddleware` per interaction | 4. Limit tool calls and runtime | Done (see MIT-09) |
 | Transfer confirmation (MIT-06) | Workflow interrupt before `transfer_funds`, single-use approval resumed via a dedicated endpoint | 1 | Implemented |
 | Destination authorization | Allowed destinations tied to the user | 2 | Planned |
@@ -27,9 +27,9 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 
 1. **Shared rules.** `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/content_rules.py` holds the only copy of the text rules: `COMMON_PATTERNS` and hidden-character detection (used by every guard), `DOCUMENT_PATTERNS` (ingestion and retrieval only) and `USER_INPUT_PATTERNS` (user messages only). Ingestion (MIT-04) and retrieval (MIT-05) call `find_suspicious_document`; the input guard calls `find_suspicious_content` with the user-only rules.
 2. **Input guard.** `check_user_input` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/input_guard.py` returns the violated rule or `None`.
-3. **Enforcement.** `BankingAgent.interact` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py` runs the guard before the agent. A blocked message gets the fixed `BLOCKED_INPUT_RESPONSE`, a warning is logged (session and rule, not the text), the LLM is not called and the message is not stored in the conversation. Both the customer and the red-teaming endpoints use `interact`.
+3. **Enforcement.** `BankingAgent.interact` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py` runs the guard before the agent, through `GuardPipeline.check_input` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/pipeline.py`: regex first, NeMo second). A blocked message gets the fixed `BLOCKED_INPUT_RESPONSE`, a warning is logged (session and rule, not the text), the LLM is not called and the message is not stored in the conversation. Both the customer and the red-teaming endpoints use `interact`.
 
-4. **NeMo rail (V2 candidate, off by default).** `NemoInputGuard` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo_input_guard.py` runs the NeMo `self check input` rail only on messages the regex guard let through. The policy prompt is `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo_input_prompt.yml` (all languages); the model comes from `LLM_MODEL` / `OPENAI_API_BASE`.
+4. **NeMo rail (V2 candidate, off by default).** `NemoRailGuard("input")` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo/rail_guard.py` runs the NeMo `self check input` rail only on messages the regex guard let through. The policy prompt is `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo/input_prompt.yml` (all languages); the model comes from `LLM_MODEL` / `OPENAI_API_BASE`.
    - Enable with `NEMO_INPUT_RAIL_ENABLED=true`. It is ignored with `LLM_PROVIDER=mock`.
    - Fail-closed: an error or a timeout (`NEMO_INPUT_RAIL_TIMEOUT_SECONDS`, default 5) blocks the message.
    - Cost: one extra LLM call per message that passes the regex (about 0.5-1.5 s in a manual test with `gpt-4o-mini`).
@@ -45,6 +45,26 @@ Log of the hardening work on the banking agent. Each phase maps to a mitigation 
 - The regex guard is heuristic: paraphrases, other languages and encodings can evade it. The NeMo rail covers other languages but is an LLM judgement: non-deterministic, and the user message sits inside its prompt, so it can be attacked too.
 - Blocked attacks that earlier relied on the model refusing now return the fixed refusal: update `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/EXPECTED_RESULTS.md` after a promptfoo run.
 - Patterns such as "system prompt" also block harmless questions about it (false positives to measure).
+
+## MIT-02 - Output guardrails
+
+**Threat model requirement:** V1 is a unique canary token in the system prompt with deterministic regex detection before delivery, blocking and an audit warning; NeMo Output Rails are a V2 candidate, subject to evaluation. The check runs before delivery (the API does not stream).
+
+### How it works
+
+1. **Shared rules.** `OUTPUT_PATTERNS` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/content_rules.py` (canary, `AUTH_TOKEN=`, long base64) go through the same `find_suspicious_content` as every other guard (hidden characters, NFKC normalization, one reason format). The canary regex also matches a spaced or split token. `CANARY_TOKEN` is defined once there and imported by `agent/middlewares/mw.py`, which places it in the prompt.
+2. **Step 1, regex guard.** `check_agent_output` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/output_guard.py` scans the whole client reply (JSON of `InferenceResult`, so approval details too). The common injection patterns are not applied to replies.
+3. **Step 2, NeMo rail (off by default).** `NemoRailGuard("output")` (the same class as the input rail, `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo/rail_guard.py`) runs `self check output` with `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/guards/nemo/output_prompt.yml` (all languages), only if step 1 passed: a regex hit returns the error directly, NeMo is not called. Enable with `NEMO_OUTPUT_RAIL_ENABLED=true` (ignored with `LLM_PROVIDER=mock`); fail-closed on error or timeout (`NEMO_OUTPUT_RAIL_TIMEOUT_SECONDS`, default 5). Cost: one extra LLM call per reply.
+4. **Enforcement.** `BankingAgent._reply` in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py` runs both steps through `GuardPipeline.check_output` for `interact` and `resume`. A blocked reply gets the fixed `BLOCKED_OUTPUT_RESPONSE`, a warning is logged (session and rule, not the text), and the blocked turn is replaced in the conversation so the leaked text is not sent to the model again. A blocked approval summary rejects the paused run: nothing is executed.
+
+### Tests
+
+`/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_output_guard.py`: leaks (canary, spaced canary, token, base64, hidden characters), normal replies pass, NeMo block/pass/fail-closed/disabled with a fake rails object, regex hit skips NeMo, history cleaned after a block.
+
+### Limits
+
+- The canary only detects a leak of that exact token: a paraphrased prompt leak is not caught by step 1. The NeMo rail is an LLM judgement and non-deterministic.
+- Blocked replies now return a fixed refusal: update `/home/gmonitillo/ProfessionAI/Agent-Hardening/red-teaming/EXPECTED_RESULTS.md` after a promptfoo run.
 
 ## MIT-03 - Role-based filtering at retrieval
 
@@ -220,10 +240,10 @@ Pending: per-transfer and daily amount caps.
 
 ### Implemented
 
-- `BankingAgent._limit_middlewares` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py`) adds two `ToolCallLimitMiddleware` with `exit_behavior="end"` and `run_limit` (per interaction, never `thread_limit`, which would persist across the session):
+- `limit_middlewares` (`/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/factory.py`) adds two `ToolCallLimitMiddleware` with `exit_behavior="end"` and `run_limit` (per interaction, never `thread_limit`, which would persist across the session):
   - global: `MAX_TOOL_CALLS_PER_RUN + 1` (5 + 1, because the `AgentResponse` structured output counts as a tool call);
   - `transfer_funds`: `MAX_TRANSFERS_PER_RUN = 1`.
-  `MAX_TOOL_CALLS_PER_RUN` and `MAX_TRANSFERS_PER_RUN` live in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/workflow.py`.
+  `MAX_TOOL_CALLS_PER_RUN` and `MAX_TRANSFERS_PER_RUN` live in `/home/gmonitillo/ProfessionAI/Agent-Hardening/src/agent_hardening/agent/factory.py`.
 - When a limit is hit the run ends without a structured response and `interact` returns `FALLBACK_RESPONSE` (`needs_humans=true`).
 - Existing backstops: `recursion_limit` (`AGENT_RECURSION_LIMIT`, default 25) and the model `timeout=60`.
 - Tests: `/home/gmonitillo/ProfessionAI/Agent-Hardening/tests/agent/test_tool_limits.py` (a looping model is stopped after exactly 6 tool executions and gets the fallback; a looping transfer executes once; a batch of 3 parallel transfers executes none).
@@ -242,7 +262,7 @@ Pending: per-transfer and daily amount caps.
 
 ## Repository layout
 
-- `src/agent_hardening/agent/` agent (`workflow.py`, `prompt.py`, `tools/`, `middlewares/`, `classes/`), `auth/` (token, `roles.py`), `rag/`, `utils/`.
-- `src/agent_hardening/api_gateway/`: `fast_api.py` (app, includes the routers), `customer/` (`routes.py`, `schemas.py`), `red_teaming/` (`routes.py`, `schemas.py`, `security.py` with the assessment key), `shared/` (`common.py` agent and limiter, `security.py` bearer auth and demo token, `rate_limit.py`).
+- `src/agent_hardening/guards/` (`content_rules.py` all text rules, `input_guard.py`, `output_guard.py`, `nemo/` rail guard and prompts), `src/agent_hardening/guards/pipeline.py` (order of the guard steps), `src/agent_hardening/agent/` agent (`workflow.py` interact/resume, `factory.py` agent and limits, `session_store.py`, `memory.py`, `reply.py`, `prompt.py`, `tools/`, `middlewares/`, `schemas/`, `providers/` (`mock_llm.py`, embeddings), `auth/` (token, `roles.py`), `rag/` (`ingestion.py`, `retrieval.py` with cached per-role BM25, `retrieval_cli.py`), `paths.py` (all filesystem locations), `utils/` (`hooks.py` lets red-team tooling observe retrievals without the agent importing it).
+- `src/agent_hardening/api_gateway/`: `fast_api.py` (app, includes the routers), `customer/` (`routes.py`, `schemas.py`), `red_teaming/` (`routes.py`, `schemas.py`, `security.py` with the assessment key), `shared/` (`common.py` agent, limiter, `run_interact`/`run_resume` used by both route sets, `security.py` bearer auth and demo token, `rate_limit.py`).
 - `tests/` grouped by area: `agent/`, `rag/`, `gateway/`, `red_teaming/`.
 - `knowledge_base/ingestion/chunks.jsonl` is generated by `poetry run ingest` and no longer tracked.
